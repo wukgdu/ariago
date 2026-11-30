@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  release:
+  build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -32,7 +32,6 @@ jobs:
           cache: true
 
       - name: Check tag matches mygo.json
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
           version="$(python3 -c 'import json; print(json.load(open("mygo.json"))["version"])')"
           test "$GITHUB_REF_NAME" = "v$version"
@@ -49,7 +48,52 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nsis
 
-      - name: Build and upload
+      - name: Build
+        run: go tool mygo build -platform "${{ matrix.platform }}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            build/*/*.dmg
+            build/*/*.exe
+            build/*/*.deb
+            build/*/*.rpm
+            build/*/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -upload
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          (cd dist && rm -f SHA256SUMS && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+
+          flags=()
+          case "$TAG" in
+            *-*) flags+=(--prerelease) ;;
+            *) flags+=(--latest) ;;
+          esac
+
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag \
+              --title "AriaGo ${TAG#v}" --generate-notes "${flags[@]}"
+          fi
+
+          gh release upload "$TAG" dist/* --clobber
