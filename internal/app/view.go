@@ -174,7 +174,11 @@ func (a *App) listPane(c *ui.Context) {
 		width, _ := c.Size()
 		compact := width < 1140
 
-		a.listHeader(c, compact)
+		// The scroll bar overlays the list's right edge, so leave it a
+		// gutter while the rows overflow.
+		scrolls := a.listScrolls(len(visible))
+
+		a.listHeader(c, compact, scrolls)
 
 		if len(visible) == 0 {
 			a.emptyState(c)
@@ -196,6 +200,9 @@ func (a *App) listPane(c *ui.Context) {
 		a.list.Label = func(i int) string { return visible[i].Name }
 
 		list := ui.List(c, &a.list, len(visible)).Grow(1).GapY(6)
+		if scrolls {
+			list.Padding(0, scrollbarGutter, 0, 0)
+		}
 		list.Rows(func(row ui.ListRow) {
 			a.taskRow(c, visible[row.Index], row, compact)
 		})
@@ -213,9 +220,32 @@ func (a *App) listPane(c *ui.Context) {
 	})
 }
 
-func (a *App) listHeader(c *ui.Context, compact bool) {
+// scrollbarGutter is the width the overlay scroll bar takes at the list's
+// right edge: a 6 DIP thumb with 3 DIPs on either side.
+const scrollbarGutter float32 = 12
+
+// listScrolls reports whether the list overflowed in the last frame, so
+// this one leaves the scroll bar its gutter instead of running the rows
+// under it.
+func (a *App) listScrolls(n int) bool {
+	if n == 0 {
+		return false
+	}
+	first, last := a.list.Visible()
+	if last < first {
+		// Not laid out yet: the next frame knows.
+		return false
+	}
+	return first > 0 || !a.list.AtEnd()
+}
+
+func (a *App) listHeader(c *ui.Context, compact, scrolls bool) {
 	p := a.palette()
-	ui.Row(c).Height(28).FillWidth().PaddingX(10).Gap(8).AlignItems(ui.Center).Children(func() {
+	right := float32(10)
+	if scrolls {
+		right += scrollbarGutter
+	}
+	ui.Row(c).Height(28).FillWidth().Padding(0, right, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(34, 1)
 		ui.Text(c, "名称").FontSize(10.5).TextColor(p.Faint).Grow(1)
 		if !compact {
