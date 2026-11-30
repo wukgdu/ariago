@@ -89,28 +89,48 @@ jobs:
           # Artifacts keep their build/<platform>/ layout, so walk the tree.
           mapfile -d '' files < <(find dist -type f ! -name SHA256SUMS -print0 | sort -z)
 
-          # Release asset names are flat, so a name built by several platforms
-          # (AriaGo.exe for windows/amd64 and windows/arm64) needs a suffix.
           declare -A count
           for f in "${files[@]}"; do
             b="${f##*/}"
             count[$b]=$(( ${count[$b]:-0} + 1 ))
           done
 
+          ver="${TAG#v}"
+
           rm -rf assets
           mkdir -p assets
           for f in "${files[@]}"; do
             b="${f##*/}"
-            if [ "${count[$b]}" -gt 1 ]; then
-              plat="${f#dist/}"
-              plat="${plat%%/*}"
+            rel="${f#dist/}"
+            plat=""
+            if [ "$rel" != "$f" ]; then
+              plat="${rel%%/*}"
+              [ "$plat" = "$rel" ] && plat=""
+            fi
+
+            out="assets/$b"
+
+            # Portable builds keep mygo's name (<App>.exe) with no version, and
+            # two platforms produce the same name, so rename them like the
+            # other assets: <slug>-<version>-<platform>.exe. Installers already
+            # carry the version, marked by mygo's "-setup-" in their name.
+            case "$b" in
+              *.exe)
+                if [ -n "$plat" ] && [[ "$b" != *-setup-* ]]; then
+                  stem="$(printf '%s' "${b%.*}" | tr '[:upper:]' '[:lower:]')"
+                  out="assets/${stem}-${ver}-${plat}.exe"
+                fi
+                ;;
+            esac
+
+            # Safety net for any other name built by several platforms.
+            if [ "$out" = "assets/$b" ] && [ "${count[$b]}" -gt 1 ] && [ -n "$plat" ]; then
               stem="${b%.*}"
               ext=""
               case "$b" in *.*) ext=".${b##*.}" ;; esac
               out="assets/${stem}-${plat}${ext}"
-            else
-              out="assets/$b"
             fi
+
             cp -f -- "$f" "$out"
           done
 
