@@ -27,7 +27,7 @@ var (
 
 func main() {
 	mygo.App.SetName("AriaGo")
-	mygo.App.SetVersion("0.5.1")
+	mygo.App.SetVersion("0.5.2")
 
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
