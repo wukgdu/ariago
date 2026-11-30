@@ -1,0 +1,253 @@
+package app
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Connection modes.
+const (
+	ModeAuto    = "auto"    // attach to a running aria2, else start one
+	ModeManaged = "managed" // always start and own aria2c
+	ModeAttach  = "attach"  // only attach to a running aria2
+)
+
+// Theme modes.
+const (
+	ThemeSystem = "system"
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+)
+
+// Config is AriaGo's persistent configuration.
+type Config struct {
+	Mode    string `json:"mode"`
+	Port    int    `json:"port"`
+	Secret  string `json:"secret"`
+	Aria2   string `json:"aria2Path"`
+	DataDir string `json:"-"`
+
+	DownloadDir   string `json:"downloadDir"`
+	SessionFile   string `json:"sessionFile"`
+	LogFile       string `json:"logFile"`
+	HistoryFile   string `json:"-"`
+	MaxConcurrent int    `json:"maxConcurrent"`
+	Split         int    `json:"split"`
+	MaxConnPerSrv int    `json:"maxConnectionPerServer"`
+	FileAlloc     string `json:"fileAllocation"`
+	MaxTries      int    `json:"maxTries"`
+	Timeout       int    `json:"timeout"`
+	GlobalDown    string `json:"globalDownloadLimit"`
+	GlobalUp      string `json:"globalUploadLimit"`
+	UserAgent     string `json:"userAgent"`
+	Proxy         string `json:"proxy"`
+	ProxyUser     string `json:"proxyUser"`
+	ProxyPass     string `json:"proxyPassword"`
+
+	Theme          string  `json:"theme"`
+	CloseToTray    bool    `json:"closeToTray"`
+	NotifyComplete bool    `json:"notifyComplete"`
+	NotifyError    bool    `json:"notifyError"`
+	StartPaused    bool    `json:"startPaused"`
+	AutoStart      bool    `json:"autoStart"`
+	HistoryLimit   int     `json:"historyLimit"`
+	SplitPercent   float32 `json:"splitPercent"`
+	ShowDetail     bool    `json:"showDetail"`
+}
+
+// DefaultConfig returns a configuration using the given directories.
+func DefaultConfig(dataDir, downloadDir, logDir string) Config {
+	return Config{
+		Mode:           ModeAuto,
+		Port:           6800,
+		Secret:         randomSecret(),
+		DataDir:        dataDir,
+		DownloadDir:    downloadDir,
+		SessionFile:    filepath.Join(dataDir, "aria2.session"),
+		LogFile:        filepath.Join(logDir, "aria2.log"),
+		HistoryFile:    filepath.Join(dataDir, "history.json"),
+		MaxConcurrent:  5,
+		Split:          16,
+		MaxConnPerSrv:  16,
+		FileAlloc:      "none",
+		MaxTries:       5,
+		Timeout:        60,
+		Theme:          ThemeLight,
+		CloseToTray:    true,
+		NotifyComplete: true,
+		NotifyError:    true,
+		HistoryLimit:   500,
+		SplitPercent:   68,
+		ShowDetail:     true,
+	}
+}
+
+func randomSecret() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "ariago"
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// Normalize fills defaults for missing or out-of-range values.
+func (c *Config) Normalize(def Config) {
+	if c.Mode != ModeManaged && c.Mode != ModeAttach {
+		c.Mode = ModeAuto
+	}
+	if c.Port < 1024 || c.Port > 65535 {
+		c.Port = def.Port
+	}
+	if c.Aria2 == "" {
+		c.Aria2 = "aria2c"
+	}
+	if c.DownloadDir == "" {
+		c.DownloadDir = def.DownloadDir
+	}
+	if c.SessionFile == "" {
+		c.SessionFile = def.SessionFile
+	}
+	if c.LogFile == "" {
+		c.LogFile = def.LogFile
+	}
+	if c.HistoryFile == "" {
+		c.HistoryFile = def.HistoryFile
+	}
+	if c.DataDir == "" {
+		c.DataDir = def.DataDir
+	}
+	if c.MaxConcurrent < 1 || c.MaxConcurrent > 16 {
+		c.MaxConcurrent = def.MaxConcurrent
+	}
+	if c.Split < 1 || c.Split > 64 {
+		c.Split = def.Split
+	}
+	if c.MaxConnPerSrv < 1 || c.MaxConnPerSrv > 64 {
+		c.MaxConnPerSrv = def.MaxConnPerSrv
+	}
+	switch c.FileAlloc {
+	case "none", "prealloc", "trunc", "falloc":
+	default:
+		c.FileAlloc = def.FileAlloc
+	}
+	if c.MaxTries < 0 {
+		c.MaxTries = def.MaxTries
+	}
+	if c.Timeout < 1 {
+		c.Timeout = def.Timeout
+	}
+	if c.Theme != ThemeLight && c.Theme != ThemeDark {
+		c.Theme = ThemeSystem
+	}
+	if c.HistoryLimit < 50 {
+		c.HistoryLimit = def.HistoryLimit
+	}
+	if c.SplitPercent < 40 || c.SplitPercent > 85 {
+		c.SplitPercent = def.SplitPercent
+	}
+}
+
+// LoadConfig reads path, creating a default configuration when it does not
+// exist yet.
+func LoadConfig(path string, def Config) (Config, error) {
+	cfg := def
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(data, &cfg); err != nil {
+			return cfg, fmt.Errorf("配置文件格式错误: %w", err)
+		}
+	case errors.Is(err, os.ErrNotExist):
+		cfg = def
+	default:
+		return cfg, err
+	}
+	cfg.Normalize(def)
+	return cfg, nil
+}
+
+// Save writes the configuration with owner-only permissions.
+func (c Config) Save(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// DaemonConfig builds the process configuration from c.
+func (c Config) DaemonConfig() (host string, port int, secret string) {
+	return "127.0.0.1", c.Port, c.Secret
+}
+
+// GlobalOptions are the aria2 settings that can change at runtime.
+func (c Config) GlobalOptions() map[string]any {
+	down := c.GlobalDown
+	if down == "" {
+		down = "0"
+	}
+	up := c.GlobalUp
+	if up == "" {
+		up = "0"
+	}
+	return map[string]any{
+		"max-concurrent-downloads":   fmt.Sprint(c.MaxConcurrent),
+		"file-allocation":            c.FileAlloc,
+		"max-tries":                  fmt.Sprint(c.MaxTries),
+		"timeout":                    fmt.Sprint(c.Timeout),
+		"max-overall-download-limit": down,
+		"max-overall-upload-limit":   up,
+		"user-agent":                 c.UserAgent,
+		"all-proxy":                  c.Proxy,
+		"all-proxy-user":             c.ProxyUser,
+		"all-proxy-passwd":           c.ProxyPass,
+	}
+}
+
+// Validate checks the connection-related settings.
+func (c Config) Validate() error {
+	var problems []string
+	if c.Port < 1024 || c.Port > 65535 {
+		problems = append(problems, "端口应在 1024–65535 之间")
+	}
+	if c.DownloadDir == "" {
+		problems = append(problems, "下载目录不能为空")
+	}
+	if c.MaxConcurrent < 1 || c.MaxConcurrent > 16 {
+		problems = append(problems, "同时下载数应在 1–16 之间")
+	}
+	if c.Split < 1 || c.Split > 64 {
+		problems = append(problems, "单任务连接数应在 1–64 之间")
+	}
+	for _, s := range []struct {
+		name, value string
+	}{{"全局下载限速", c.GlobalDown}, {"全局上传限速", c.GlobalUp}} {
+		if strings.TrimSpace(s.value) == "" {
+			continue
+		}
+		if _, err := ParseSize(s.value); err != nil {
+			problems = append(problems, s.name+"格式不正确")
+		}
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "；"))
+	}
+	return nil
+}

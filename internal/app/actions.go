@@ -1,0 +1,968 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"github.com/wukgdu/ariago/internal/aria2"
+)
+
+// AddForm is the state of the new-download dialog.
+type AddForm struct {
+	URLs        string
+	Dir         string
+	Out         string
+	Split       int
+	Speed       string
+	Mirror      bool
+	StartPaused bool
+	Referer     string
+	Cookie      string
+	UserAgent   string
+	Proxy       string
+	User        string
+	Pass        string
+	Advanced    bool
+	Error       string
+}
+
+func (a *App) newAddForm() AddForm {
+	return AddForm{
+		Dir:         a.cfg.DownloadDir,
+		Split:       a.cfg.Split,
+		StartPaused: a.cfg.StartPaused,
+	}
+}
+
+// OpenAdd opens the new-download dialog.
+func (a *App) OpenAdd() {
+	a.add = a.newAddForm()
+	a.addOpen = true
+}
+
+// OpenAddWithURLs opens the dialog with URLs already filled in.
+func (a *App) OpenAddWithURLs(text string) {
+	a.add = a.newAddForm()
+	a.add.URLs = strings.TrimSpace(text)
+	a.addOpen = true
+}
+
+// CloseAdd closes the dialog.
+func (a *App) CloseAdd() {
+	a.addOpen = false
+	a.add.Error = ""
+}
+
+// SubmitAdd validates the form and starts the downloads.
+func (a *App) SubmitAdd() {
+	urls, err := parseURLs(a.add.URLs)
+	if err != nil {
+		a.add.Error = err.Error()
+		return
+	}
+	if a.rpc() == nil {
+		a.add.Error = "还没有连接 aria2，请稍后再试"
+		return
+	}
+	f := a.add
+	opts := a.addOptions(f, len(urls) == 1)
+	a.addOpen = false
+	a.add.Error = ""
+	go a.addURLs(urls, f.Mirror, opts)
+}
+
+func (a *App) addOptions(f AddForm, single bool) map[string]any {
+	opts := map[string]any{
+		"dir":                              f.Dir,
+		"split":                            strconv.Itoa(max(f.Split, 1)),
+		"max-connection-per-server":        strconv.Itoa(max(f.Split, 1)),
+		"continue":                         "true",
+		"auto-file-renaming":               "true",
+		"content-disposition-default-utf8": "true",
+		"pause":                            boolString(f.StartPaused),
+	}
+	if single && strings.TrimSpace(f.Out) != "" {
+		opts["out"] = strings.TrimSpace(f.Out)
+	}
+	if n, err := ParseSize(f.Speed); err == nil && n > 0 {
+		opts["max-download-limit"] = strconv.FormatInt(n, 10)
+	}
+	if v := strings.TrimSpace(f.Referer); v != "" {
+		opts["referer"] = v
+	}
+	if v := strings.TrimSpace(f.Cookie); v != "" {
+		opts["header"] = []string{"Cookie: " + v}
+	}
+	if v := strings.TrimSpace(f.UserAgent); v != "" {
+		opts["user-agent"] = v
+	}
+	if v := strings.TrimSpace(f.Proxy); v != "" {
+		opts["all-proxy"] = v
+	}
+	if v := strings.TrimSpace(f.User); v != "" {
+		opts["http-user"] = v
+		opts["http-passwd"] = f.Pass
+	}
+	return opts
+}
+
+func (a *App) addURLs(urls []string, mirror bool, opts map[string]any) {
+	c := a.rpc()
+	if c == nil {
+		a.toastf("还没有连接 aria2")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	added := 0
+	if mirror {
+		if _, err := c.AddURI(ctx, urls, opts); err != nil {
+			a.toastf("添加失败：%v", err)
+			return
+		}
+		added = 1
+	} else {
+		for _, u := range urls {
+			if _, err := c.AddURI(ctx, []string{u}, opts); err != nil {
+				a.toastf("添加失败：%v", err)
+				return
+			}
+			added++
+		}
+	}
+	a.toastf("已添加 %d 个任务", added)
+	a.RefreshNow()
+}
+
+func parseURLs(text string) ([]string, error) {
+	var urls []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		lower := strings.ToLower(line)
+		if strings.HasPrefix(lower, "magnet:") || strings.HasSuffix(strings.Split(lower, "?")[0], ".torrent") {
+			return nil, fmt.Errorf("当前版本不支持 BT / Magnet 任务：%s", shorten(line, 60))
+		}
+		u, err := url.Parse(line)
+		if err != nil || u.Scheme == "" {
+			return nil, fmt.Errorf("链接格式不正确：%s", shorten(line, 60))
+		}
+		switch strings.ToLower(u.Scheme) {
+		case "http", "https", "ftp", "sftp":
+		default:
+			return nil, fmt.Errorf("不支持的协议 %q，请使用 HTTP、HTTPS、FTP 或 SFTP", u.Scheme)
+		}
+		if u.Host == "" {
+			return nil, fmt.Errorf("链接缺少主机名：%s", shorten(line, 60))
+		}
+		urls = append(urls, line)
+	}
+	if len(urls) == 0 {
+		return nil, fmt.Errorf("请至少输入一个下载链接")
+	}
+	return urls, nil
+}
+
+func (a *App) ChooseAddDir() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:            a.win,
+			Title:             "选择下载目录",
+			DefaultPath:       a.add.Dir,
+			Directory:         true,
+			CreateDirectories: true,
+		})
+		if err != nil {
+			a.toastf("无法打开目录选择器：%v", err)
+			return
+		}
+		if len(paths) > 0 {
+			a.uiUpdate(func() { a.add.Dir = paths[0] })
+		}
+	}()
+}
+
+// PasteClipboard appends a URL from the clipboard to the dialog.
+func (a *App) PasteClipboard() {
+	text := strings.TrimSpace(mygo.Clipboard.ReadText())
+	if text == "" {
+		return
+	}
+	a.uiUpdate(func() {
+		if a.add.URLs != "" && !strings.HasSuffix(a.add.URLs, "\n") {
+			a.add.URLs += "\n"
+		}
+		a.add.URLs += text
+	})
+}
+
+// ImportMetalink opens a file picker and adds a Metalink document.
+func (a *App) ImportMetalink() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: a.win,
+			Title:  "导入 Metalink",
+			Filters: []mygo.FileFilter{
+				{Name: "Metalink", Extensions: []string{"metalink", "meta4", "metalink4"}},
+			},
+		})
+		if err != nil {
+			a.toastf("无法打开文件选择器：%v", err)
+			return
+		}
+		for _, p := range paths {
+			a.addMetalinkFile(p)
+		}
+	}()
+}
+
+func (a *App) addMetalinkFile(path string) {
+	c := a.rpc()
+	if c == nil {
+		a.toastf("还没有连接 aria2")
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		a.toastf("无法读取 Metalink：%v", err)
+		return
+	}
+	if len(data) > 8<<20 {
+		a.toastf("Metalink 文件太大")
+		return
+	}
+	if strings.Contains(strings.ToLower(string(data)), "magnet:") ||
+		strings.Contains(strings.ToLower(string(data)), "application/x-bittorrent") {
+		a.toastf("当前版本不支持包含 BT 资源的 Metalink")
+		return
+	}
+	opts := map[string]any{
+		"dir":                       a.cfg.DownloadDir,
+		"continue":                  "true",
+		"pause":                     boolString(a.cfg.StartPaused),
+		"split":                     strconv.Itoa(a.cfg.Split),
+		"max-connection-per-server": strconv.Itoa(a.cfg.MaxConnPerSrv),
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		gids, err := c.AddMetalink(ctx, data, opts)
+		if err != nil {
+			a.toastf("导入 Metalink 失败：%v", err)
+			return
+		}
+		a.toastf("已添加 %d 个任务", len(gids))
+		a.RefreshNow()
+	}()
+}
+
+// HandleDroppedFiles handles files dropped on the window.
+func (a *App) HandleDroppedFiles(files []string) {
+	for _, p := range files {
+		ext := strings.ToLower(filepath.Ext(p))
+		switch ext {
+		case ".metalink", ".meta4", ".metalink4":
+			a.addMetalinkFile(p)
+		case ".torrent":
+			a.toastf("当前版本不支持 BT 种子，请使用 HTTP/FTP 链接或 Metalink")
+		case ".aria2":
+			a.toastf("单独的 .aria2 是断点续传控制文件，不能直接添加；请重新添加原下载链接，并保留同目录的文件和 .aria2")
+		case ".txt":
+			if text := readURLFile(p); text != "" {
+				a.OpenAddWithURLs(text)
+			} else {
+				a.toastf("文件里没有找到下载链接")
+			}
+		default:
+			a.toastf("不支持的文件类型：%s", ext)
+		}
+	}
+}
+
+func readURLFile(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	if len(data) > 1<<20 {
+		data = data[:1<<20]
+	}
+	var urls []string
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		lower := strings.ToLower(line)
+		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") ||
+			strings.HasPrefix(lower, "ftp://") || strings.HasPrefix(lower, "sftp://") {
+			urls = append(urls, line)
+		}
+	}
+	return strings.Join(urls, "\n")
+}
+
+// PauseSelected pauses the chosen tasks.
+func (a *App) PauseSelected() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
+		for _, t := range tasks {
+			if t.History || (t.Status != "active" && t.Status != "waiting") {
+				continue
+			}
+			if err := c.Pause(ctx, t.GID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ResumeSelected resumes the chosen tasks.
+func (a *App) ResumeSelected() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
+		for _, t := range tasks {
+			if t.Status != "paused" {
+				continue
+			}
+			if err := c.Unpause(ctx, t.GID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// RemoveSelected asks, then removes the chosen tasks.
+func (a *App) RemoveSelected() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	title := "移除任务"
+	body := "确定要移除选中的任务吗？已下载的文件默认保留。"
+	if len(tasks) == 1 {
+		body = fmt.Sprintf("确定要移除「%s」吗？已下载的文件默认保留。", shorten(tasks[0].Name, 60))
+	}
+	a.confirmShowFiles = true
+	a.confirmRemoveFiles = false
+	a.Confirm(title, body, true, func() { a.removeTasks(tasks, a.confirmRemoveFiles) })
+}
+
+func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
+	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
+		for _, t := range tasks {
+			if t.History || t.Status == "complete" || t.Status == "error" {
+				a.hist.Remove(t.GID)
+				_ = c.RemoveDownloadResult(ctx, t.GID)
+				continue
+			}
+			if err := c.Remove(ctx, t.GID); err != nil {
+				return err
+			}
+		}
+		if removeFiles {
+			time.Sleep(200 * time.Millisecond)
+			var failed []string
+			for _, t := range tasks {
+				if err := deleteTaskFiles(t); err != nil && len(failed) < 3 {
+					failed = append(failed, err.Error())
+				}
+			}
+			if len(failed) > 0 {
+				a.toastf("任务已移除，但部分文件删除失败：%s", strings.Join(failed, "；"))
+			} else {
+				a.toastf("任务和文件已移除")
+			}
+		} else {
+			a.toastf("任务已移除")
+		}
+		return nil
+	})
+	a.uiUpdate(func() {
+		for _, t := range tasks {
+			if t.History {
+				delete(a.byGID, t.GID)
+			}
+		}
+		a.sel.Clear()
+	})
+}
+
+// RetrySelected retries failed or finished tasks.
+func (a *App) RetrySelected() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	c := a.rpc()
+	if c == nil {
+		a.toastf("还没有连接 aria2")
+		return
+	}
+	cfg := a.configCopy()
+	opts := map[string]any{
+		"dir":                       "",
+		"continue":                  "true",
+		"auto-file-renaming":        "true",
+		"split":                     strconv.Itoa(cfg.Split),
+		"max-connection-per-server": strconv.Itoa(cfg.MaxConnPerSrv),
+		"pause":                     boolString(cfg.StartPaused),
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		added := 0
+		for _, t := range tasks {
+			if len(t.Sources) == 0 {
+				continue
+			}
+			o := make(map[string]any, len(opts)+1)
+			for k, v := range opts {
+				o[k] = v
+			}
+			o["dir"] = t.Dir
+			if o["dir"] == "" {
+				o["dir"] = cfg.DownloadDir
+			}
+			if _, err := c.AddURI(ctx, t.Sources, o); err != nil {
+				a.toastf("重试失败：%v", err)
+				return
+			}
+			added++
+		}
+		if added == 0 {
+			a.toastf("没有可用的下载链接")
+			return
+		}
+		a.toastf("已重新添加 %d 个任务", added)
+		a.RefreshNow()
+	}()
+}
+
+// MoveSelected moves a waiting task up or down in the queue.
+func (a *App) MoveSelected(delta int) {
+	tasks := a.selectedTasks()
+	if len(tasks) != 1 {
+		return
+	}
+	t := tasks[0]
+	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
+		return c.ChangePosition(ctx, t.GID, delta, "POS_CUR")
+	})
+}
+
+// PauseAll pauses every task.
+func (a *App) PauseAll() {
+	a.runCmd("已全部暂停", func(ctx context.Context, c *aria2.Client) error { return c.PauseAll(ctx) })
+}
+
+// ResumeAll resumes every task.
+func (a *App) ResumeAll() {
+	a.runCmd("已全部开始", func(ctx context.Context, c *aria2.Client) error { return c.UnpauseAll(ctx) })
+}
+
+// TogglePauseAll pauses when anything is active, else resumes.
+func (a *App) TogglePauseAll() {
+	if _, active, waiting, paused, _, _ := a.counts(); active > 0 || waiting > 0 {
+		a.PauseAll()
+	} else if paused > 0 {
+		a.ResumeAll()
+	}
+}
+
+// ClearFinished asks, then removes finished records.
+func (a *App) ClearFinished() {
+	a.confirmShowFiles = false
+	a.Confirm("清除已完成记录", "将清除列表里的完成、失败记录和 aria2 的下载结果，已下载的文件不会被删除。", true, func() {
+		a.runCmd("已清除记录", func(ctx context.Context, c *aria2.Client) error {
+			_ = c.PurgeDownloadResult(ctx)
+			return nil
+		})
+		a.hist.Clear()
+		a.recorded = map[string]bool{}
+		a.uiUpdate(func() {
+			a.sel.Clear()
+			a.selected = ""
+		})
+		a.RefreshNow()
+	})
+}
+
+// OpenSelected opens the downloaded file or its folder.
+func (a *App) OpenSelected() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	t := tasks[0]
+	target := t.PrimaryFile()
+	if t.Status == "complete" && target != "" {
+		if _, err := os.Stat(target); err == nil {
+			if err := mygo.Shell.OpenPath(target); err != nil {
+				a.toastf("无法打开文件：%v", err)
+			}
+			return
+		}
+	}
+	if target != "" {
+		mygo.Shell.ShowItemInFolder(target)
+		return
+	}
+	if t.Dir != "" {
+		_ = mygo.Shell.OpenPath(t.Dir)
+	}
+}
+
+// ShowInFolder reveals the selected download in the file manager.
+func (a *App) ShowInFolder() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	t := tasks[0]
+	if target := t.PrimaryFile(); target != "" {
+		mygo.Shell.ShowItemInFolder(target)
+		return
+	}
+	if t.Dir != "" {
+		_ = mygo.Shell.OpenPath(t.Dir)
+	}
+}
+
+// CopySelected copies the selected tasks' links.
+func (a *App) CopySelected() {
+	tasks := a.selectedTasks()
+	var lines []string
+	for _, t := range tasks {
+		lines = append(lines, t.Sources...)
+	}
+	if len(lines) == 0 {
+		return
+	}
+	mygo.Clipboard.WriteText(strings.Join(lines, "\n"))
+	a.toastf("已复制 %d 个链接", len(lines))
+}
+
+// CopyPath copies the selected task's save path.
+func (a *App) CopyPath() {
+	tasks := a.selectedTasks()
+	if len(tasks) == 0 {
+		return
+	}
+	t := tasks[0]
+	path := t.PrimaryFile()
+	if path == "" {
+		path = t.Dir
+	}
+	if path == "" {
+		return
+	}
+	mygo.Clipboard.WriteText(path)
+	a.toastf("已复制保存路径")
+}
+
+func (a *App) runCmd(success string, fn func(context.Context, *aria2.Client) error) {
+	c := a.rpc()
+	if c == nil {
+		a.toastf("还没有连接 aria2")
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := fn(ctx, c); err != nil {
+			a.toastf("操作失败：%v", err)
+			a.RefreshNow()
+			return
+		}
+		if success != "" {
+			a.toastf("%s", success)
+		}
+		a.RefreshNow()
+	}()
+}
+
+// Confirm opens the in-app confirmation dialog.
+func (a *App) Confirm(title, body string, danger bool, action func()) {
+	a.confirmTitle = title
+	a.confirmBody = body
+	a.confirmDanger = danger
+	a.confirmAction = action
+	a.confirmOpen = true
+}
+
+// CloseConfirm dismisses the dialog.
+func (a *App) CloseConfirm() { a.confirmOpen = false }
+
+// ConfirmAction runs the pending action and closes the dialog.
+func (a *App) ConfirmAction() {
+	fn := a.confirmAction
+	a.confirmOpen = false
+	a.confirmAction = nil
+	if fn != nil {
+		fn()
+	}
+}
+
+// OpenSettings opens the settings dialog.
+func (a *App) OpenSettings() {
+	a.settings = a.configCopy()
+	a.settings.ShowDetail = a.showPane
+	a.settingsTab = "general"
+	a.settingsMsg = ""
+	a.settingsErr = false
+	a.settingsOpen = true
+}
+
+// CloseSettings closes the settings dialog.
+func (a *App) CloseSettings() { a.settingsOpen = false }
+
+// SaveSettings validates and applies the settings.
+func (a *App) SaveSettings() {
+	c := a.settings
+	if err := c.Validate(); err != nil {
+		a.settingsErr = true
+		a.settingsMsg = err.Error()
+		return
+	}
+	old := a.configCopy()
+	needRestart := c.Port != old.Port || c.Secret != old.Secret || c.Mode != old.Mode || c.Aria2 != old.Aria2
+	if err := a.saveConfig(c); err != nil {
+		a.settingsErr = true
+		a.settingsMsg = "保存失败：" + err.Error()
+		return
+	}
+	a.applyThemeSource()
+	_ = mygo.App.SetOpenAtLogin(c.AutoStart)
+	if cl := a.rpc(); cl != nil {
+		opts := c.GlobalOptions()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = cl.ChangeGlobalOption(ctx, opts)
+		}()
+	}
+	a.settingsOpen = false
+	a.settingsErr = false
+	a.settingsMsg = ""
+	if needRestart {
+		a.RestartConnection()
+		a.toastf("设置已保存，正在重新连接 aria2")
+	} else {
+		a.toastf("设置已保存")
+	}
+}
+
+func (a *App) saveConfig(c Config) error {
+	c.SplitPercent = a.splitPct
+	a.setConfig(c)
+	a.showPane = c.ShowDetail
+	return c.Save(a.cfgPath)
+}
+
+// RestartConnection reconnects with the current configuration, stopping a
+// daemon this app started when the connection settings changed.
+func (a *App) RestartConnection() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+	old := a.daemonHandle()
+	a.setRPC(nil, nil, "")
+	a.uiUpdate(func() {
+		a.conn = ConnConnecting
+		a.connErr = ""
+	})
+	a.ctx, a.cancel = context.WithCancel(context.Background())
+	go func() {
+		if old != nil && old.Owned() {
+			old.Stop()
+		}
+		a.connectLoop(a.ctx)
+	}()
+}
+
+// TestConnection tests the port and secret in the settings form.
+func (a *App) TestConnection() {
+	c := a.settings
+	a.settingsErr = false
+	a.settingsMsg = "正在连接…"
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		cl := aria2.NewClient("127.0.0.1", c.Port, c.Secret)
+		v, err := cl.Version(ctx)
+		a.uiUpdate(func() {
+			if err != nil {
+				a.settingsErr = true
+				a.settingsMsg = "连接失败：" + err.Error()
+				return
+			}
+			a.settingsMsg = "连接成功 · aria2 " + v.Version
+		})
+	}()
+}
+
+// ChooseSettingsDir picks the download directory in settings.
+func (a *App) ChooseSettingsDir() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:            a.win,
+			Title:             "选择下载目录",
+			DefaultPath:       a.settings.DownloadDir,
+			Directory:         true,
+			CreateDirectories: true,
+		})
+		if err != nil {
+			a.toastf("无法打开目录选择器：%v", err)
+			return
+		}
+		if len(paths) > 0 {
+			a.uiUpdate(func() { a.settings.DownloadDir = paths[0] })
+		}
+	}()
+}
+
+// OpenDataDir opens the configuration directory.
+func (a *App) OpenDataDir() {
+	if err := mygo.Shell.OpenPath(a.cfg.DataDir); err != nil {
+		a.toastf("无法打开目录：%v", err)
+	}
+}
+
+// OpenLog opens aria2's log file.
+func (a *App) OpenLog() {
+	if _, err := os.Stat(a.cfg.LogFile); err != nil {
+		a.toastf("日志文件还没有生成")
+		return
+	}
+	if err := mygo.Shell.OpenPath(a.cfg.LogFile); err != nil {
+		a.toastf("无法打开日志：%v", err)
+	}
+}
+
+// Restart relaunches the app, applying connection changes.
+func (a *App) Restart() {
+	mygo.App.Relaunch()
+}
+
+// ShouldHideOnClose reports whether closing the window should hide it to the
+// tray instead of quitting.
+func (a *App) ShouldHideOnClose() bool {
+	return a.cfg.CloseToTray && a.tray != nil
+}
+
+// ShowDetail reports whether the detail pane is shown.
+func (a *App) ShowDetail() bool { return a.showPane }
+
+// SetShowDetail shows or hides the detail pane.
+func (a *App) SetShowDetail(v bool) {
+	a.showPane = v
+	cfg := a.configCopy()
+	cfg.ShowDetail = v
+	a.setConfig(cfg)
+	a.Redraw()
+}
+
+// Redraw requests a new frame.
+func (a *App) Redraw() {
+	if a.win != nil && !a.win.IsDestroyed() {
+		a.win.Invalidate()
+	}
+}
+
+// SaveState writes the configuration and history.
+func (a *App) SaveState() {
+	cfg := a.configCopy()
+	cfg.ShowDetail = a.showPane
+	cfg.SplitPercent = a.splitPct
+	a.setConfig(cfg)
+	_ = cfg.Save(a.cfgPath)
+	a.hist.Save()
+}
+
+// ShowMain brings the main window forward.
+func (a *App) ShowMain() {
+	if a.win == nil {
+		return
+	}
+	a.win.Show()
+	a.win.Focus()
+}
+
+// ShowAbout shows the about dialog.
+func (a *App) ShowAbout() {
+	go func() {
+		_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+			Parent:  a.win,
+			Type:    mygo.MessageInfo,
+			Title:   "AriaGo",
+			Message: "AriaGo " + mygo.App.Version(),
+			Detail:  "一个清新、原生、专注本机的 aria2 下载管理器。\n\n" + aria2Label(a.rpcVersion()) + "\n基于 mygo 构建",
+			Buttons: []string{"好"},
+		})
+	}()
+}
+
+// HandleSecondInstance opens files or URLs passed to a second launch.
+func (a *App) HandleSecondInstance(args []string) {
+	a.ShowMain()
+	for _, arg := range args {
+		lower := strings.ToLower(arg)
+		switch {
+		case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"):
+			a.addMetalinkFile(arg)
+		case strings.HasSuffix(lower, ".torrent"), strings.HasPrefix(lower, "magnet:"):
+			a.toastf("当前版本不支持 BT 种子")
+		case strings.HasPrefix(lower, "http://"), strings.HasPrefix(lower, "https://"),
+			strings.HasPrefix(lower, "ftp://"), strings.HasPrefix(lower, "sftp://"):
+			a.uiUpdate(func() { a.OpenAddWithURLs(arg) })
+		}
+	}
+}
+
+// HandleOpenFile handles a file the app was asked to open.
+func (a *App) HandleOpenFile(path string) {
+	lower := strings.ToLower(path)
+	switch {
+	case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"):
+		a.addMetalinkFile(path)
+	case strings.HasSuffix(lower, ".torrent"):
+		a.toastf("当前版本不支持 BT 种子")
+	case strings.HasSuffix(lower, ".aria2"):
+		a.toastf("单独的 .aria2 是断点续传控制文件，不能直接添加；请重新添加原下载链接，并保留同目录的文件和 .aria2")
+	case strings.HasSuffix(lower, ".txt"):
+		if text := readURLFile(path); text != "" {
+			a.uiUpdate(func() { a.OpenAddWithURLs(text) })
+		}
+	}
+}
+
+// ApplyThemeSource tells the system which appearance the app wants.
+func (a *App) ApplyThemeSource() { a.applyThemeSource() }
+
+func (a *App) applyThemeSource() {
+	switch a.cfg.Theme {
+	case ThemeLight:
+		mygo.Theme.SetSource(mygo.ThemeLight)
+	case ThemeDark:
+		mygo.Theme.SetSource(mygo.ThemeDark)
+	default:
+		mygo.Theme.SetSource(mygo.ThemeSystem)
+	}
+}
+
+// deleteTaskFiles removes a removed task's files and aria2 control files,
+// staying inside the task's download directory.
+func deleteTaskFiles(t *Task) error {
+	if t.Dir == "" {
+		return nil
+	}
+	var paths []string
+	for _, f := range t.Files {
+		if f.Path != "" {
+			paths = append(paths, f.Path)
+		}
+	}
+	if len(paths) == 0 {
+		if p := t.PrimaryFile(); p != "" {
+			paths = append(paths, p)
+		}
+	}
+	var firstErr error
+	for _, raw := range paths {
+		p := filepath.Clean(raw)
+		if !insideDir(t.Dir, p) {
+			continue
+		}
+		for _, path := range []string{p, p + ".aria2"} {
+			var err error
+			for attempt := 0; attempt < 3; attempt++ {
+				err = os.Remove(path)
+				if err == nil || os.IsNotExist(err) {
+					break
+				}
+				time.Sleep(150 * time.Millisecond)
+			}
+			if err != nil && !os.IsNotExist(err) && firstErr == nil {
+				firstErr = fmt.Errorf("%s：%w", filepath.Base(path), err)
+			}
+		}
+	}
+	return firstErr
+}
+
+func insideDir(dir, path string) bool {
+	rel, err := filepath.Rel(filepath.Clean(dir), path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+}
+
+func shorten(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+func (a *App) rpc() *aria2.Client {
+	a.connMu.RLock()
+	defer a.connMu.RUnlock()
+	return a.client
+}
+
+func (a *App) rpcVersion() string {
+	a.connMu.RLock()
+	defer a.connMu.RUnlock()
+	return a.version
+}
+
+func (a *App) rpcWithVersion() (*aria2.Client, string) {
+	a.connMu.RLock()
+	defer a.connMu.RUnlock()
+	return a.client, a.version
+}
+
+func (a *App) daemonHandle() *aria2.Daemon {
+	a.connMu.RLock()
+	defer a.connMu.RUnlock()
+	return a.daemon
+}
+
+func (a *App) setRPC(d *aria2.Daemon, c *aria2.Client, version string) {
+	a.connMu.Lock()
+	defer a.connMu.Unlock()
+	a.daemon = d
+	a.client = c
+	a.version = version
+}
+
+func (a *App) setVersion(version string) {
+	a.connMu.Lock()
+	defer a.connMu.Unlock()
+	a.version = version
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

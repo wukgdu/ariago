@@ -1,0 +1,87 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wukgdu/ariago/internal/aria2"
+)
+
+func TestNormalizeChecksum(t *testing.T) {
+	want := strings.Repeat("ab", 32)
+	for _, in := range []string{
+		strings.Repeat("AB", 32),
+		"sha256:" + want,
+		"SHA256 (file.iso) = " + want,
+		"0x" + want,
+		want + "  file.iso",
+	} {
+		if got := normalizeChecksum(in); got != want {
+			t.Errorf("normalizeChecksum(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHashFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hello.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const want = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+	got, err := hashFile(path, "SHA-256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("SHA-256 = %q, want %q", got, want)
+	}
+	md5sum, err := hashFile(path, "MD5")
+	if err != nil || len(md5sum) != 32 {
+		t.Fatalf("MD5 = %q, %v", md5sum, err)
+	}
+	if _, err := hashFile(path, "SHA-999"); err == nil {
+		t.Fatal("unsupported algorithm should fail")
+	}
+}
+
+func TestAverageSpeedAndFinish(t *testing.T) {
+	now := time.Now()
+	task := &Task{Total: 1000, AddedAt: now.Add(-10 * time.Second), FinishedAt: now}
+	if got := task.AverageSpeed(); got != 100 {
+		t.Fatalf("average = %d B/s, want 100", got)
+	}
+	if task.FinishedTime() == "—" {
+		t.Fatal("finished time missing")
+	}
+	zero := &Task{}
+	if zero.AverageSpeed() != 0 || zero.FinishedTime() != "—" {
+		t.Fatal("zero task should have no average or finish time")
+	}
+}
+
+func TestDeleteTaskFiles(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	inside := filepath.Join(dir, "file.bin")
+	out := filepath.Join(outside, "keep.bin")
+	for _, p := range []string{inside, inside + ".aria2", out} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	task := &Task{Dir: dir, Files: []aria2.File{{Path: inside}, {Path: out}}}
+	if err := deleteTaskFiles(task); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{inside, inside + ".aria2"} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s should be gone", p)
+		}
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Fatalf("file outside the task directory was deleted: %v", err)
+	}
+}

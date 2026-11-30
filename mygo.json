@@ -1,0 +1,23 @@
+{
+  "name": "AriaGo",
+  "identifier": "io.github.wukgdu.ariago",
+  "version": "0.5.0",
+  "out": "build",
+  "fileAssociations": [
+    { "ext": ["metalink", "meta4"], "name": "Metalink", "mimeType": "application/metalink4+xml" }
+  ],
+  "linux": {
+    "webview": false,
+    "maintainer": "wukgdu",
+    "comment": "A clean, native download manager for aria2",
+    "categories": ["Network", "Utility"],
+    "command": "ariago",
+    "depends": {
+      "deb": ["aria2", "libayatana-appindicator3-1"],
+      "rpm": ["aria2", "libayatana-appindicator3.so.1()(64bit)"],
+      "arch": ["aria2", "libayatana-appindicator"]
+    }
+  },
+  "ios": { "minimumSystemVersion": "17.0" },
+  "android": { "minSdk": 26 }
+}
