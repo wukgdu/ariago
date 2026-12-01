@@ -237,6 +237,18 @@ func (a *App) listPane(c *ui.Context) {
 			a.OpenSelected()
 		}
 
+		if n := a.sel.Len(); n > 1 {
+			ui.Row(c).Height(34).FillWidth().PaddingX(10).Gap(6).AlignItems(ui.Center).
+				Background(p.AccentSoft).Radius(9).Children(func() {
+				ui.Textf(c, "已选 %d 项", n).FontSize(11.5).Bold().TextColor(p.Accent)
+				ui.Spacer(c)
+				ui.Button(c, "暂停").Height(26).OnClick(a.PauseSelected)
+				ui.Button(c, "继续").Height(26).OnClick(a.ResumeSelected)
+				ui.Button(c, "移除").Height(26).TextColor(p.Danger).
+					Border(1, p.Danger.Alpha(0.35)).OnClick(a.RemoveSelected)
+			})
+		}
+
 		a.filterBar(c)
 	})
 }
