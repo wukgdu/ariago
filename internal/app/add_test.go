@@ -37,3 +37,25 @@ func TestClipboardURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestDropKnownURLs(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.tasks = []*Task{
+		{GID: "1", Status: "waiting", Sources: []string{"https://EXAMPLE.com/a.iso"}},
+		{GID: "2", Status: "complete", Sources: []string{"https://example.com/done.iso"}},
+	}
+	keep, skipped := a.dropKnownURLs([]string{
+		"https://example.com/a.iso",
+		"https://example.com/done.iso",
+		"https://example.com/b.iso",
+		"https://example.com/b.iso",
+	})
+	want := []string{"https://example.com/done.iso", "https://example.com/b.iso"}
+	if !equalStrings(keep, want) {
+		t.Fatalf("keep = %v, want %v", keep, want)
+	}
+	if skipped != 2 {
+		t.Fatalf("skipped = %d, want 2", skipped)
+	}
+}

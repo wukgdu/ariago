@@ -95,11 +95,54 @@ func (a *App) SubmitAdd() {
 		a.add.Error = "还没有连接 aria2，请稍后再试"
 		return
 	}
+	urls, skipped := a.dropKnownURLs(urls)
+	if len(urls) == 0 {
+		a.add.Error = "这些链接已经在任务列表中"
+		return
+	}
 	f := a.add
 	opts := a.addOptions(f, len(urls) == 1)
 	a.addOpen = false
 	a.add.Error = ""
-	go a.addURLs(urls, f.Mirror, opts)
+	go a.addURLs(urls, f.Mirror, opts, skipped)
+}
+
+// dropKnownURLs removes links that are already queued, downloading or
+// paused, and repeats within the batch, so one click does not add a
+// download twice. Finished tasks are left alone: asking again is retrying.
+func (a *App) dropKnownURLs(urls []string) (keep []string, skipped int) {
+	known := make(map[string]bool, len(a.tasks))
+	for _, t := range a.tasks {
+		if t.Status == "complete" || t.Status == "error" || t.Status == "removed" {
+			continue
+		}
+		for _, s := range t.Sources {
+			known[normalizedURL(s)] = true
+		}
+	}
+	seen := make(map[string]bool, len(urls))
+	for _, u := range urls {
+		key := normalizedURL(u)
+		if known[key] || seen[key] {
+			skipped++
+			continue
+		}
+		seen[key] = true
+		keep = append(keep, u)
+	}
+	return keep, skipped
+}
+
+// normalizedURL compares links as aria2 sees them: scheme and host are
+// case-insensitive, the rest is not.
+func normalizedURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return strings.TrimSpace(raw)
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = strings.ToLower(u.Host)
+	return u.String()
 }
 
 func (a *App) addOptions(f AddForm, single bool) map[string]any {
@@ -142,7 +185,7 @@ func (a *App) addOptions(f AddForm, single bool) map[string]any {
 	return opts
 }
 
-func (a *App) addURLs(urls []string, mirror bool, opts map[string]any) {
+func (a *App) addURLs(urls []string, mirror bool, opts map[string]any, skipped int) {
 	c := a.rpc()
 	if c == nil {
 		a.toastf("还没有连接 aria2")
@@ -172,7 +215,11 @@ func (a *App) addURLs(urls []string, mirror bool, opts map[string]any) {
 			added++
 		}
 	}
-	a.toastf("已添加 %d 个任务", added)
+	if skipped > 0 {
+		a.toastf("已添加 %d 个任务，跳过 %d 个重复链接", added, skipped)
+	} else {
+		a.toastf("已添加 %d 个任务", added)
+	}
 	a.RefreshNow()
 }
 
