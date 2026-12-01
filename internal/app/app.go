@@ -231,6 +231,7 @@ type App struct {
 	search     ui.Handle
 	sortMode   SortMode
 	sortLabel  string
+	sortDesc   bool
 	splitPct   float32
 	showPane   bool
 	autoPicked bool
@@ -273,7 +274,9 @@ func New(cfg Config, cfgPath string) *App {
 		seen:      map[string]string{},
 		recorded:  map[string]bool{},
 		checks:    map[string]*ChecksumState{},
-		sortLabel: sortLabels[0],
+		sortLabel: cfg.Sort,
+		sortMode:  sortModeOf(cfg.Sort),
+		sortDesc:  cfg.SortDesc,
 	}
 	a.add = a.newAddForm()
 	a.settings = cfg
@@ -644,22 +647,32 @@ func (a *App) visibleTasks() []*Task {
 		}
 		out = append(out, t)
 	}
+	var less func(i, j int) bool
 	switch a.sortMode {
 	case SortName:
-		sort.SliceStable(out, func(i, j int) bool {
+		less = func(i, j int) bool {
 			return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-		})
+		}
 	case SortSize:
-		sort.SliceStable(out, func(i, j int) bool { return out[i].Total > out[j].Total })
+		less = func(i, j int) bool { return out[i].Total > out[j].Total }
 	case SortProgress:
-		sort.SliceStable(out, func(i, j int) bool { return out[i].Progress() > out[j].Progress() })
+		less = func(i, j int) bool { return out[i].Progress() > out[j].Progress() }
 	case SortSpeed:
-		sort.SliceStable(out, func(i, j int) bool {
+		less = func(i, j int) bool {
 			return out[i].DownSpeed+out[i].UpSpeed > out[j].DownSpeed+out[j].UpSpeed
-		})
+		}
 	default:
 		sort.SliceStable(out, func(i, j int) bool {
 			return statusRank(out[i].Status) < statusRank(out[j].Status)
+		})
+	}
+	if less != nil {
+		desc := a.sortDesc
+		sort.SliceStable(out, func(i, j int) bool {
+			if desc {
+				return less(j, i)
+			}
+			return less(i, j)
 		})
 	}
 	return out

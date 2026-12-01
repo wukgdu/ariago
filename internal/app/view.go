@@ -158,7 +158,16 @@ func (a *App) filterBar(c *ui.Context) {
 			ui.Spacer(c)
 			ui.Textf(c, "队列 %d / %d", active+waiting, a.cfg.MaxConcurrent).FontSize(10.5).TextColor(p.Muted)
 			if ui.Select(c, &a.sortLabel, sortLabels).Width(110).Height(30).Changed() {
-				a.sortMode = sortModeOf(a.sortLabel)
+				a.setSort(a.sortLabel, a.sortDesc)
+			}
+			if a.sortMode != SortDefault {
+				label, tip := "↑", "升序，点击切换为降序"
+				if a.sortDesc {
+					label, tip = "↓", "降序，点击切换为升序"
+				}
+				ui.Button(c, label).Width(30).Height(30).Tooltip(tip).OnClick(func() {
+					a.setSort(a.sortLabel, !a.sortDesc)
+				})
 			}
 		})
 	})
@@ -338,6 +347,26 @@ func sortModeOf(label string) SortMode {
 		}
 	}
 	return SortDefault
+}
+
+func isSortLabel(label string) bool {
+	for _, s := range sortLabels {
+		if s == label {
+			return true
+		}
+	}
+	return false
+}
+
+// setSort applies a sort choice and keeps it for the next launch.
+func (a *App) setSort(label string, desc bool) {
+	a.sortLabel = label
+	a.sortMode = sortModeOf(label)
+	a.sortDesc = desc
+	c := a.configCopy()
+	c.Sort = label
+	c.SortDesc = desc
+	a.setConfig(c)
 }
 
 func (a *App) activeSpeed() (down, up int64) {

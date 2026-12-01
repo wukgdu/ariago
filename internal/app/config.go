@@ -69,6 +69,8 @@ type Config struct {
 	HistoryLimit   int     `json:"historyLimit"`
 	SplitPercent   float32 `json:"splitPercent"`
 	ShowDetail     bool    `json:"showDetail"`
+	Sort           string  `json:"sort"`
+	SortDesc       bool    `json:"sortDesc"`
 }
 
 // DefaultConfig returns a configuration using the given directories.
@@ -96,6 +98,7 @@ func DefaultConfig(dataDir, downloadDir, logDir string) Config {
 		HistoryLimit:   500,
 		SplitPercent:   68,
 		ShowDetail:     true,
+		Sort:           sortLabels[0],
 	}
 }
 
@@ -164,6 +167,9 @@ func (c *Config) Normalize(def Config) {
 	}
 	if c.SplitPercent < 40 || c.SplitPercent > 85 {
 		c.SplitPercent = def.SplitPercent
+	}
+	if !isSortLabel(c.Sort) {
+		c.Sort = def.Sort
 	}
 }
 
