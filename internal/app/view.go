@@ -323,7 +323,7 @@ func (a *App) connBanner(c *ui.Context) {
 	text := "正在连接 aria2…"
 	if a.conn == ConnFailed {
 		bg, fg = p.DangerSoft, p.Danger
-		text = "无法连接 aria2"
+		text = "无法连接 aria2，请确认已安装 aria2c"
 	} else if a.conn == ConnReconnecting {
 		text = "连接中断，正在重试…"
 	}

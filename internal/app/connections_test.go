@@ -109,3 +109,16 @@ func TestAddDialogMinSplitPreset(t *testing.T) {
 		t.Fatalf("add.MinSplit = %q after the preset, want 20M", a.add.MinSplit)
 	}
 }
+
+// TestConnBannerInstallHint checks that a failed connection reminds the
+// user to install aria2, without printing a command.
+func TestConnBannerInstallHint(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.conn = ConnFailed
+	a.connErr = "exec: \"aria2c\": executable file not found in $PATH"
+	tt := ui.NewTester(a.View, 1280, 800)
+	if !tt.HasText("请确认已安装 aria2c") {
+		t.Fatal("connection banner has no install hint")
+	}
+}
