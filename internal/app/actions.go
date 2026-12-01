@@ -44,10 +44,10 @@ func (a *App) newAddForm() AddForm {
 	}
 }
 
-// addDirDefault is the folder the last download went to, when it is still
-// there, so adding again does not mean picking it every time.
+// addDirDefault is the newest folder that still exists, so adding a
+// download again does not mean picking a folder every time.
 func (a *App) addDirDefault() string {
-	if dir := a.cfg.LastAddDir; dir != "" {
+	for _, dir := range a.cfg.RecentDirs {
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
 			return dir
 		}
@@ -55,14 +55,22 @@ func (a *App) addDirDefault() string {
 	return a.cfg.DownloadDir
 }
 
-// rememberAddDir keeps the folder chosen for the next new download.
+// addDirChoices lists the folders offered by the drop-down: the recent
+// ones and the configured download folder.
+func (a *App) addDirChoices() []string {
+	dirs := normalizeRecentDirs(append(append([]string{}, a.cfg.RecentDirs...), a.cfg.DownloadDir))
+	return dirs
+}
+
+// rememberAddDir puts the folder first among the recent ones, keeping the
+// last few for the drop-down.
 func (a *App) rememberAddDir(dir string) {
 	dir = strings.TrimSpace(dir)
-	if dir == "" || dir == a.cfg.LastAddDir {
+	if dir == "" {
 		return
 	}
 	c := a.configCopy()
-	c.LastAddDir = dir
+	c.RecentDirs = normalizeRecentDirs(append([]string{dir}, c.RecentDirs...))
 	a.setConfig(c)
 	if a.cfgPath != "" {
 		_ = c.Save(a.cfgPath)

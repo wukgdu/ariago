@@ -60,18 +60,19 @@ type Config struct {
 	ProxyUser     string `json:"proxyUser"`
 	ProxyPass     string `json:"proxyPassword"`
 
-	Theme          string  `json:"theme"`
-	CloseToTray    bool    `json:"closeToTray"`
-	NotifyComplete bool    `json:"notifyComplete"`
-	NotifyError    bool    `json:"notifyError"`
-	StartPaused    bool    `json:"startPaused"`
-	AutoStart      bool    `json:"autoStart"`
-	HistoryLimit   int     `json:"historyLimit"`
-	SplitPercent   float32 `json:"splitPercent"`
-	ShowDetail     bool    `json:"showDetail"`
-	Sort           string  `json:"sort"`
-	SortDesc       bool    `json:"sortDesc"`
-	LastAddDir     string  `json:"lastAddDir"`
+	Theme          string   `json:"theme"`
+	CloseToTray    bool     `json:"closeToTray"`
+	NotifyComplete bool     `json:"notifyComplete"`
+	NotifyError    bool     `json:"notifyError"`
+	StartPaused    bool     `json:"startPaused"`
+	AutoStart      bool     `json:"autoStart"`
+	HistoryLimit   int      `json:"historyLimit"`
+	SplitPercent   float32  `json:"splitPercent"`
+	ShowDetail     bool     `json:"showDetail"`
+	Sort           string   `json:"sort"`
+	SortDesc       bool     `json:"sortDesc"`
+	RecentDirs     []string `json:"recentDirs"`
+	LastAddDir     string   `json:"lastAddDir,omitempty"` // migrated into RecentDirs
 }
 
 // DefaultConfig returns a configuration using the given directories.
@@ -172,6 +173,40 @@ func (c *Config) Normalize(def Config) {
 	if !isSortLabel(c.Sort) {
 		c.Sort = def.Sort
 	}
+	c.RecentDirs = normalizeRecentDirs(c.RecentDirs)
+	if len(c.RecentDirs) == 0 && c.LastAddDir != "" {
+		c.RecentDirs = normalizeRecentDirs([]string{c.LastAddDir})
+	}
+	c.LastAddDir = ""
+}
+
+// recentDirLimit is how many download folders the new-task dialog offers.
+const recentDirLimit = 3
+
+// normalizeRecentDirs keeps the newest folders, without blanks or repeats.
+func normalizeRecentDirs(dirs []string) []string {
+	out := make([]string, 0, recentDirLimit)
+	for _, d := range dirs {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		seen := false
+		for _, o := range out {
+			if o == d {
+				seen = true
+				break
+			}
+		}
+		if seen {
+			continue
+		}
+		out = append(out, d)
+		if len(out) == recentDirLimit {
+			break
+		}
+	}
+	return out
 }
 
 // LoadConfig reads path, creating a default configuration when it does not

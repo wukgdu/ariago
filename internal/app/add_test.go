@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -63,26 +65,92 @@ func TestDropKnownURLs(t *testing.T) {
 func TestAddDirDefault(t *testing.T) {
 	saved := t.TempDir()
 	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
-	cfg.LastAddDir = saved
+	cfg.RecentDirs = []string{saved}
 	a := New(cfg, "")
 	if got := a.newAddForm().Dir; got != saved {
 		t.Fatalf("Dir = %q, want the remembered %q", got, saved)
 	}
 
-	gone := cfg
-	gone.LastAddDir = saved + "-moved"
-	b := New(gone, "")
-	if got := b.newAddForm().Dir; got != gone.DownloadDir {
-		t.Fatalf("Dir = %q, want the download dir when the remembered one is gone", got)
+	// The newest folder is gone: the next recent one that exists wins.
+	gone := filepath.Join(t.TempDir(), "moved")
+	cfg2 := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	cfg2.RecentDirs = []string{gone, saved}
+	b := New(cfg2, "")
+	if got := b.newAddForm().Dir; got != saved {
+		t.Fatalf("Dir = %q, want the existing recent %q", got, saved)
+	}
+
+	// None of the recent folders exists: fall back to the download folder.
+	cfg3 := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	cfg3.RecentDirs = []string{gone}
+	c := New(cfg3, "")
+	if got := c.newAddForm().Dir; got != cfg3.DownloadDir {
+		t.Fatalf("Dir = %q, want the download dir when no recent one is there", got)
 	}
 }
 
 func TestRememberAddDir(t *testing.T) {
 	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
 	a := New(cfg, "")
-	dir := t.TempDir()
-	a.rememberAddDir(dir)
-	if got := a.configCopy().LastAddDir; got != dir {
-		t.Fatalf("LastAddDir = %q, want %q", got, dir)
+	var dirs []string
+	for i := 0; i < 4; i++ {
+		dirs = append(dirs, t.TempDir())
+		a.rememberAddDir(dirs[i])
+	}
+	want := []string{dirs[3], dirs[2], dirs[1]}
+	if got := a.configCopy().RecentDirs; !equalStrings(got, want) {
+		t.Fatalf("RecentDirs = %v, want the last three, newest first: %v", got, want)
+	}
+	if got := a.newAddForm().Dir; got != dirs[3] {
+		t.Fatalf("Dir = %q, want the newest %q", got, dirs[3])
+	}
+}
+
+func TestNormalizeRecentDirs(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	legacy := cfg
+	legacy.RecentDirs = nil
+	legacy.LastAddDir = "/data/moved"
+	legacy.Normalize(cfg)
+	if !equalStrings(legacy.RecentDirs, []string{"/data/moved"}) {
+		t.Fatalf("RecentDirs = %v, want the legacy lastAddDir", legacy.RecentDirs)
+	}
+	if legacy.LastAddDir != "" {
+		t.Fatalf("LastAddDir = %q, want it cleared after migrating", legacy.LastAddDir)
+	}
+
+	messy := cfg
+	messy.RecentDirs = []string{" /a ", "", "/b", "/a", "/c", "/d"}
+	messy.Normalize(cfg)
+	if want := []string{"/a", "/b", "/c"}; !equalStrings(messy.RecentDirs, want) {
+		t.Fatalf("RecentDirs = %v, want %v", messy.RecentDirs, want)
+	}
+}
+
+// TestRecentDirsMenu checks that the drop-down lists the recent folders and
+// choosing one fills the destination.
+func TestRecentDirsMenu(t *testing.T) {
+	base := t.TempDir()
+	cfg := DefaultConfig(t.TempDir(), base, t.TempDir())
+	for _, name := range []string{"Movies", "ISO", "Games"} {
+		dir := filepath.Join(base, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cfg.RecentDirs = append(cfg.RecentDirs, dir)
+	}
+	a := New(cfg, "")
+	a.OpenAdd()
+	tt := ui.NewTester(a.View, 1280, 800)
+	if err := tt.Click("最近"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want := cfg.RecentDirs[2]
+	if err := tt.Click(ShortPath(want)); err != nil {
+		t.Fatal(err)
+	}
+	if a.add.Dir != want {
+		t.Fatalf("Dir = %q after picking %q", a.add.Dir, want)
 	}
 }

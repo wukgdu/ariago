@@ -36,6 +36,16 @@ func (a *App) addDialog(c *ui.Context) {
 				ui.Field(c, "保存到", func() {
 					ui.Row(c).Gap(8).Children(func() {
 						ui.TextInput(c, &a.add.Dir).Grow(1).Height(34).FontSize(12)
+						if dirs := a.addDirChoices(); len(dirs) > 1 {
+							ui.PopoverMenuButton(c, "最近", func(m *ui.Menu) {
+								for _, d := range dirs {
+									dir := d
+									if m.Item(ShortPath(dir)).Chosen() {
+										a.add.Dir = dir
+									}
+								}
+							}).Height(34)
+						}
 						ui.Button(c, "选择…").Height(34).OnClick(a.ChooseAddDir)
 					})
 				})
