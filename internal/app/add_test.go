@@ -59,3 +59,30 @@ func TestDropKnownURLs(t *testing.T) {
 		t.Fatalf("skipped = %d, want 2", skipped)
 	}
 }
+
+func TestAddDirDefault(t *testing.T) {
+	saved := t.TempDir()
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	cfg.LastAddDir = saved
+	a := New(cfg, "")
+	if got := a.newAddForm().Dir; got != saved {
+		t.Fatalf("Dir = %q, want the remembered %q", got, saved)
+	}
+
+	gone := cfg
+	gone.LastAddDir = saved + "-moved"
+	b := New(gone, "")
+	if got := b.newAddForm().Dir; got != gone.DownloadDir {
+		t.Fatalf("Dir = %q, want the download dir when the remembered one is gone", got)
+	}
+}
+
+func TestRememberAddDir(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	dir := t.TempDir()
+	a.rememberAddDir(dir)
+	if got := a.configCopy().LastAddDir; got != dir {
+		t.Fatalf("LastAddDir = %q, want %q", got, dir)
+	}
+}

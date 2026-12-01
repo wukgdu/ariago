@@ -37,10 +37,35 @@ type AddForm struct {
 
 func (a *App) newAddForm() AddForm {
 	return AddForm{
-		Dir:         a.cfg.DownloadDir,
+		Dir:         a.addDirDefault(),
 		Split:       a.cfg.Split,
 		MinSplit:    a.cfg.MinSplitSize,
 		StartPaused: a.cfg.StartPaused,
+	}
+}
+
+// addDirDefault is the folder the last download went to, when it is still
+// there, so adding again does not mean picking it every time.
+func (a *App) addDirDefault() string {
+	if dir := a.cfg.LastAddDir; dir != "" {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			return dir
+		}
+	}
+	return a.cfg.DownloadDir
+}
+
+// rememberAddDir keeps the folder chosen for the next new download.
+func (a *App) rememberAddDir(dir string) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" || dir == a.cfg.LastAddDir {
+		return
+	}
+	c := a.configCopy()
+	c.LastAddDir = dir
+	a.setConfig(c)
+	if a.cfgPath != "" {
+		_ = c.Save(a.cfgPath)
 	}
 }
 
@@ -104,6 +129,7 @@ func (a *App) SubmitAdd() {
 	opts := a.addOptions(f, len(urls) == 1)
 	a.addOpen = false
 	a.add.Error = ""
+	a.rememberAddDir(f.Dir)
 	go a.addURLs(urls, f.Mirror, opts, skipped)
 }
 

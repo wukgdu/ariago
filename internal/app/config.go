@@ -71,6 +71,7 @@ type Config struct {
 	ShowDetail     bool    `json:"showDetail"`
 	Sort           string  `json:"sort"`
 	SortDesc       bool    `json:"sortDesc"`
+	LastAddDir     string  `json:"lastAddDir"`
 }
 
 // DefaultConfig returns a configuration using the given directories.
