@@ -21,6 +21,7 @@ type AddForm struct {
 	Dir         string
 	Out         string
 	Split       int
+	MinSplit    string
 	Speed       string
 	Mirror      bool
 	StartPaused bool
@@ -38,6 +39,7 @@ func (a *App) newAddForm() AddForm {
 	return AddForm{
 		Dir:         a.cfg.DownloadDir,
 		Split:       a.cfg.Split,
+		MinSplit:    a.cfg.MinSplitSize,
 		StartPaused: a.cfg.StartPaused,
 	}
 }
@@ -68,6 +70,10 @@ func (a *App) SubmitAdd() {
 		a.add.Error = err.Error()
 		return
 	}
+	if n, err := ParseSize(a.add.MinSplit); err != nil || n < MinSplitMin || n > MinSplitMax {
+		a.add.Error = "分段大小应在 1M–1024M 之间"
+		return
+	}
 	if a.rpc() == nil {
 		a.add.Error = "还没有连接 aria2，请稍后再试"
 		return
@@ -80,10 +86,15 @@ func (a *App) SubmitAdd() {
 }
 
 func (a *App) addOptions(f AddForm, single bool) map[string]any {
+	minSplit := a.cfg.MinSplitBytes()
+	if n, err := ParseSize(f.MinSplit); err == nil && n >= MinSplitMin && n <= MinSplitMax {
+		minSplit = n
+	}
 	opts := map[string]any{
 		"dir":                              f.Dir,
-		"split":                            strconv.Itoa(max(f.Split, 1)),
-		"max-connection-per-server":        strconv.Itoa(max(f.Split, 1)),
+		"split":                            strconv.Itoa(max(1, min(f.Split, 64))),
+		"max-connection-per-server":        strconv.Itoa(max(1, min(f.Split, 16))),
+		"min-split-size":                   strconv.FormatInt(minSplit, 10),
 		"continue":                         "true",
 		"auto-file-renaming":               "true",
 		"content-disposition-default-utf8": "true",
@@ -265,8 +276,9 @@ func (a *App) addMetalinkFile(path string) {
 		"dir":                       a.cfg.DownloadDir,
 		"continue":                  "true",
 		"pause":                     boolString(a.cfg.StartPaused),
-		"split":                     strconv.Itoa(a.cfg.Split),
-		"max-connection-per-server": strconv.Itoa(a.cfg.MaxConnPerSrv),
+		"split":                     strconv.Itoa(max(1, min(a.cfg.Split, 64))),
+		"max-connection-per-server": strconv.Itoa(max(1, min(a.cfg.MaxConnPerSrv, 16))),
+		"min-split-size":            strconv.FormatInt(a.cfg.MinSplitBytes(), 10),
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -437,8 +449,9 @@ func (a *App) RetrySelected() {
 		"dir":                       "",
 		"continue":                  "true",
 		"auto-file-renaming":        "true",
-		"split":                     strconv.Itoa(cfg.Split),
-		"max-connection-per-server": strconv.Itoa(cfg.MaxConnPerSrv),
+		"split":                     strconv.Itoa(max(1, min(cfg.Split, 64))),
+		"max-connection-per-server": strconv.Itoa(max(1, min(cfg.MaxConnPerSrv, 16))),
+		"min-split-size":            strconv.FormatInt(cfg.MinSplitBytes(), 10),
 		"pause":                     boolString(cfg.StartPaused),
 	}
 	go func() {

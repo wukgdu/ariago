@@ -325,6 +325,7 @@ func (a *App) daemonConfig() aria2.DaemonConfig {
 		MaxConcurrent:    a.cfg.MaxConcurrent,
 		Split:            a.cfg.Split,
 		MaxConnPerServer: a.cfg.MaxConnPerSrv,
+		MinSplitSize:     a.cfg.MinSplitBytes(),
 		FileAllocation:   a.cfg.FileAlloc,
 		MaxTries:         a.cfg.MaxTries,
 		Timeout:          a.cfg.Timeout,

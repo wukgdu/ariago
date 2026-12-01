@@ -55,6 +55,14 @@ func (a *App) addDialog(c *ui.Context) {
 					})
 				})
 
+				ui.Field(c, "分段大小", func() {
+					ui.Column(c).Gap(4).Children(func() {
+						a.minSplitField(c, &a.add.MinSplit)
+						ui.Text(c, "越小越能把剩余部分再切开，连接更持久；范围 1M–1024M。").
+							FontSize(10.5).TextColor(p.Faint)
+					})
+				})
+
 				ui.Row(c).Gap(18).Children(func() {
 					ui.Checkbox(c, &a.add.Mirror, "多行合并为同一任务的镜像")
 					ui.Checkbox(c, &a.add.StartPaused, "添加后暂停")
@@ -313,11 +321,53 @@ func (a *App) settingsSpeed(c *ui.Context) {
 		})
 		ui.Field(c, "每服务器连接数", func() {
 			v := float64(a.settings.MaxConnPerSrv)
-			ui.NumberInput(c, &v, 1, 64, 1).Width(100).Height(32)
+			ui.NumberInput(c, &v, 1, 16, 1).Width(100).Height(32)
 			a.settings.MaxConnPerSrv = int(v)
 		})
 	})
-	ui.Text(c, "连接数是并发上限；aria2 会复用连接，实际活动连接数可能低于上限。").FontSize(10.5).TextColor(p.Faint).Lines(1, 2)
+	ui.Field(c, "分段大小", func() {
+		ui.Column(c).Gap(4).Children(func() {
+			a.minSplitField(c, &a.settings.MinSplitSize)
+			ui.Text(c, "aria2 不会把小于 2×分段大小的剩余区间再切开。值越小，连接越不容易提前减少；范围 1M–1024M。").
+				FontSize(10.5).TextColor(p.Faint).Lines(1, 2)
+		})
+	})
+	ui.Text(c, "单服务器最多 16 条连接；分段大小只影响连接能维持多久，不改变这个上限。").
+		FontSize(10.5).TextColor(p.Faint).Lines(1, 2)
+}
+
+var minSplitPresets = []struct{ label, size string }{
+	{"保守 20M", "20M"},
+	{"均衡 4M", "4M"},
+	{"极速 1M", "1M"},
+}
+
+// minSplitField renders the --min-split-size input with presets. A smaller
+// value lets aria2 split the remaining ranges further, so connections stay
+// busy longer.
+func (a *App) minSplitField(c *ui.Context, value *string) {
+	p := a.palette()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		for _, preset := range minSplitPresets {
+			size := preset.size
+			b := ui.Button(c, preset.label).Height(30).PaddingX(10)
+			if sameSize(*value, size) {
+				b = b.Background(p.AccentSoft).Border(1, p.Accent.Alpha(0.45)).TextColor(p.Accent)
+			}
+			b.OnClick(func() { *value = size })
+		}
+		ui.TextInput(c, value).Width(90).Height(30).FontSize(12).Placeholder("如 4M")
+	})
+}
+
+// sameSize reports whether two size strings mean the same byte count.
+func sameSize(x, y string) bool {
+	a, err := ParseSize(x)
+	if err != nil {
+		return false
+	}
+	b, err := ParseSize(y)
+	return err == nil && a == b
 }
 
 func (a *App) settingsNetwork(c *ui.Context) {

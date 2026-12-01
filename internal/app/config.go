@@ -25,6 +25,15 @@ const (
 	ThemeDark   = "dark"
 )
 
+// min-split-size bounds aria2 accepts, and the default the app uses. A
+// smaller value lets aria2 split the remaining ranges further, so more
+// connections stay busy until the end of a download.
+const (
+	MinSplitMin     int64 = 1 << 20
+	MinSplitMax     int64 = 1 << 30
+	DefaultMinSplit       = "4M"
+)
+
 // Config is AriaGo's persistent configuration.
 type Config struct {
 	Mode    string `json:"mode"`
@@ -40,6 +49,7 @@ type Config struct {
 	MaxConcurrent int    `json:"maxConcurrent"`
 	Split         int    `json:"split"`
 	MaxConnPerSrv int    `json:"maxConnectionPerServer"`
+	MinSplitSize  string `json:"minSplitSize"`
 	FileAlloc     string `json:"fileAllocation"`
 	MaxTries      int    `json:"maxTries"`
 	Timeout       int    `json:"timeout"`
@@ -75,6 +85,7 @@ func DefaultConfig(dataDir, downloadDir, logDir string) Config {
 		MaxConcurrent:  5,
 		Split:          16,
 		MaxConnPerSrv:  16,
+		MinSplitSize:   DefaultMinSplit,
 		FileAlloc:      "none",
 		MaxTries:       5,
 		Timeout:        60,
@@ -128,8 +139,11 @@ func (c *Config) Normalize(def Config) {
 	if c.Split < 1 || c.Split > 64 {
 		c.Split = def.Split
 	}
-	if c.MaxConnPerSrv < 1 || c.MaxConnPerSrv > 64 {
+	if c.MaxConnPerSrv < 1 || c.MaxConnPerSrv > 16 {
 		c.MaxConnPerSrv = def.MaxConnPerSrv
+	}
+	if n, err := ParseSize(c.MinSplitSize); err != nil || n < MinSplitMin || n > MinSplitMax {
+		c.MinSplitSize = def.MinSplitSize
 	}
 	switch c.FileAlloc {
 	case "none", "prealloc", "trunc", "falloc":
@@ -192,6 +206,15 @@ func (c Config) Save(path string) error {
 	return nil
 }
 
+// MinSplitBytes returns the configured --min-split-size in bytes, or the
+// default when the stored value is missing or out of range.
+func (c Config) MinSplitBytes() int64 {
+	if n, err := ParseSize(c.MinSplitSize); err == nil && n >= MinSplitMin && n <= MinSplitMax {
+		return n
+	}
+	return 4 << 20
+}
+
 // DaemonConfig builds the process configuration from c.
 func (c Config) DaemonConfig() (host string, port int, secret string) {
 	return "127.0.0.1", c.Port, c.Secret
@@ -235,6 +258,12 @@ func (c Config) Validate() error {
 	}
 	if c.Split < 1 || c.Split > 64 {
 		problems = append(problems, "单任务连接数应在 1–64 之间")
+	}
+	if c.MaxConnPerSrv < 1 || c.MaxConnPerSrv > 16 {
+		problems = append(problems, "每服务器连接数应在 1–16 之间")
+	}
+	if n, err := ParseSize(c.MinSplitSize); err != nil || n < MinSplitMin || n > MinSplitMax {
+		problems = append(problems, "分段大小应在 1M–1024M 之间")
 	}
 	for _, s := range []struct {
 		name, value string

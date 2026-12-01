@@ -96,6 +96,9 @@ func TestRenderSnapshot(t *testing.T) {
 	case "settings-general":
 		a.settingsOpen = true
 		a.settingsTab = "general"
+	case "settings-speed":
+		a.settingsOpen = true
+		a.settingsTab = "speed"
 	case "confirm":
 		a.selected = "6f3a9c21"
 		a.sel.Clear()

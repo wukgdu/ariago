@@ -35,6 +35,7 @@ type DaemonConfig struct {
 	MaxConcurrent    int
 	Split            int
 	MaxConnPerServer int
+	MinSplitSize     int64
 	FileAllocation   string
 	MaxTries         int
 	Timeout          int
@@ -169,46 +170,7 @@ func (d *Daemon) start(ctx context.Context) error {
 		d.logFile = f
 	}
 
-	args := []string{
-		"--enable-rpc=true",
-		"--rpc-listen-all=false",
-		"--rpc-listen-port=" + strconv.Itoa(d.cfg.Port),
-		"--rpc-max-request-size=16M",
-		"--stop-with-process=" + strconv.Itoa(os.Getpid()),
-		"--save-session-interval=30",
-		"--max-concurrent-downloads=" + strconv.Itoa(maxInt(d.cfg.MaxConcurrent, 5)),
-		"--file-allocation=" + defaultString(d.cfg.FileAllocation, "none"),
-		"--max-tries=" + strconv.Itoa(maxInt(d.cfg.MaxTries, 5)),
-		"--timeout=" + strconv.Itoa(maxInt(d.cfg.Timeout, 60)),
-		"--connect-timeout=30",
-		"--summary-interval=0",
-		"--console-log-level=warn",
-		"--seed-time=0",
-	}
-	if d.cfg.Secret != "" {
-		args = append(args, "--rpc-secret="+d.cfg.Secret)
-	}
-	if d.cfg.DownloadDir != "" {
-		args = append(args, "--dir="+d.cfg.DownloadDir)
-	}
-	if d.cfg.SessionFile != "" {
-		args = append(args, "--save-session="+d.cfg.SessionFile, "--input-file="+d.cfg.SessionFile)
-	}
-	if d.cfg.Split > 0 {
-		args = append(args, "--split="+strconv.Itoa(d.cfg.Split))
-	}
-	if d.cfg.MaxConnPerServer > 0 {
-		args = append(args, "--max-connection-per-server="+strconv.Itoa(d.cfg.MaxConnPerServer))
-	}
-	if d.cfg.UserAgent != "" {
-		args = append(args, "--user-agent="+d.cfg.UserAgent)
-	}
-	if d.cfg.Proxy != "" {
-		args = append(args, "--all-proxy="+d.cfg.Proxy)
-	}
-	args = append(args, d.cfg.ExtraArgs...)
-
-	cmd := exec.Command(binary, args...)
+	cmd := exec.Command(binary, d.args()...)
 	cmd.Stdout = d.logFile
 	cmd.Stderr = d.logFile
 	configureProcess(cmd)
@@ -241,6 +203,55 @@ func (d *Daemon) start(ctx context.Context) error {
 	}
 	d.Stop()
 	return fmt.Errorf("aria2c 没有在 10 秒内就绪\n%s", d.tailLog())
+}
+
+// args builds the aria2c command line, clamped to what aria2 accepts:
+// split is unbounded, but connections per server are 1-16, and
+// min-split-size is 1M-1024M.
+func (d *Daemon) args() []string {
+	args := []string{
+		"--enable-rpc=true",
+		"--rpc-listen-all=false",
+		"--rpc-listen-port=" + strconv.Itoa(d.cfg.Port),
+		"--rpc-max-request-size=16M",
+		"--stop-with-process=" + strconv.Itoa(os.Getpid()),
+		"--save-session-interval=30",
+		"--max-concurrent-downloads=" + strconv.Itoa(clampInt(maxInt(d.cfg.MaxConcurrent, 5), 1, 16)),
+		"--file-allocation=" + defaultString(d.cfg.FileAllocation, "none"),
+		"--max-tries=" + strconv.Itoa(maxInt(d.cfg.MaxTries, 5)),
+		"--timeout=" + strconv.Itoa(maxInt(d.cfg.Timeout, 60)),
+		"--connect-timeout=30",
+		"--summary-interval=0",
+		"--console-log-level=warn",
+		"--seed-time=0",
+	}
+	if d.cfg.Secret != "" {
+		args = append(args, "--rpc-secret="+d.cfg.Secret)
+	}
+	if d.cfg.DownloadDir != "" {
+		args = append(args, "--dir="+d.cfg.DownloadDir)
+	}
+	if d.cfg.SessionFile != "" {
+		args = append(args, "--save-session="+d.cfg.SessionFile, "--input-file="+d.cfg.SessionFile)
+	}
+	if d.cfg.Split > 0 {
+		args = append(args, "--split="+strconv.Itoa(clampInt(d.cfg.Split, 1, 64)))
+	}
+	if d.cfg.MaxConnPerServer > 0 {
+		args = append(args, "--max-connection-per-server="+
+			strconv.Itoa(clampInt(d.cfg.MaxConnPerServer, 1, 16)))
+	}
+	if d.cfg.MinSplitSize > 0 {
+		args = append(args, "--min-split-size="+
+			strconv.FormatInt(clampInt64(d.cfg.MinSplitSize, 1<<20, 1<<30), 10))
+	}
+	if d.cfg.UserAgent != "" {
+		args = append(args, "--user-agent="+d.cfg.UserAgent)
+	}
+	if d.cfg.Proxy != "" {
+		args = append(args, "--all-proxy="+d.cfg.Proxy)
+	}
+	return append(args, d.cfg.ExtraArgs...)
 }
 
 // Stop saves the session and stops the aria2 process this app started.
@@ -312,6 +323,28 @@ func maxInt(v, def int) int {
 		return v
 	}
 	return def
+}
+
+// clampInt keeps v within lo..hi.
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// clampInt64 keeps v within lo..hi.
+func clampInt64(v, lo, hi int64) int64 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 func defaultString(v, def string) string {
