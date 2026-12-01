@@ -217,6 +217,12 @@ func (a *App) listPane(c *ui.Context) {
 		})
 		if a.reveal != "" {
 			if idx := indexOfTask(visible, a.reveal); idx >= 0 {
+				gid := a.reveal
+				a.selected = gid
+				a.cursor = idx
+				a.autoPicked = true
+				a.sel.Clear()
+				a.sel.Add(gid)
 				a.list.ScrollTo(idx, ui.Start)
 				a.reveal = ""
 			}
