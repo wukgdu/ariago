@@ -126,10 +126,14 @@ func (a *App) subtitle(t *Task) string {
 	case "paused":
 		return host + " · 已暂停"
 	case "complete":
+		text := host + " · 已完成"
 		if !t.FinishedAt.IsZero() {
-			return host + " · " + TimeAgo(t.FinishedAt)
+			text = host + " · " + TimeAgo(t.FinishedAt)
 		}
-		return host + " · 已完成"
+		if t.Missing {
+			text += " · 已移动或删除"
+		}
+		return text
 	case "error":
 		if label := t.ErrorLabel(); label != "" {
 			return host + " · " + label

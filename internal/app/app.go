@@ -72,6 +72,7 @@ type Task struct {
 	AddedAt     time.Time
 	FinishedAt  time.Time
 	History     bool
+	Missing     bool
 }
 
 // Progress is 0..1.
@@ -256,7 +257,8 @@ type App struct {
 	quitting bool
 	tray     *mygo.Tray
 
-	refreshing atomic.Bool
+	checkedFiles bool
+	refreshing   atomic.Bool
 }
 
 // New creates the app.
@@ -528,6 +530,9 @@ func (a *App) apply(snap Snapshot) {
 				t.AddedAt = now
 			}
 		}
+		if prev := a.byGID[t.GID]; prev != nil && prev.Missing {
+			t.Missing = true
+		}
 		tasks = append(tasks, t)
 		byGID[t.GID] = t
 	}
@@ -553,6 +558,9 @@ func (a *App) apply(snap Snapshot) {
 		}
 		if e.Status != "complete" {
 			t.Completed = 0
+		}
+		if prev := a.byGID[t.GID]; prev != nil && prev.Missing {
+			t.Missing = true
 		}
 		tasks = append(tasks, t)
 		byGID[e.GID] = t
@@ -620,8 +628,29 @@ func (a *App) apply(snap Snapshot) {
 		a.speedHist = keep
 	}
 
+	if !a.checkedFiles {
+		a.checkedFiles = true
+		a.markMissingFiles()
+	}
 	a.ensureSelection()
 	a.syncWindowProgress()
+}
+
+// markMissingFiles flags completed downloads whose file no longer exists
+// where aria2 saved it, so the list says it was moved or deleted.
+func (a *App) markMissingFiles() {
+	for _, t := range a.tasks {
+		if t.Status != "complete" {
+			continue
+		}
+		path := t.PrimaryFile()
+		if path == "" {
+			continue
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Missing = true
+		}
+	}
 }
 
 func (a *App) pushSpeed(gid string, speed int64) {
