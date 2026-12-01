@@ -26,7 +26,7 @@ func TestDetailActionsByStatus(t *testing.T) {
 		a.showPane = true
 		task := &Task{
 			GID: "g" + c.status, Name: "file.iso", Status: c.status, Total: 10, Completed: 5,
-			Dir: "/tmp/downloads",
+			Dir:   "/tmp/downloads",
 			Files: []aria2.File{{Path: "/tmp/downloads/file.iso", Length: "10", CompletedLength: "5"}},
 		}
 		a.tasks = append(a.tasks, task)

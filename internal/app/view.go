@@ -120,7 +120,7 @@ func (a *App) toolbar(c *ui.Context) {
 				a.pickFirstVisible()
 			}
 			if a.query != "" {
-				ui.Button(c, "✕").Width(20).Height(20).Background(ui.Transparent).
+				ui.Button(c, "✕").Width(20).Height(20).Padding(0).Background(ui.Transparent).
 					Border(0, ui.Transparent).TextColor(p.Faint).OnClick(func() {
 					a.uiUpdate(func() {
 						a.query = ""
@@ -165,7 +165,7 @@ func (a *App) filterBar(c *ui.Context) {
 				if a.sortDesc {
 					label, tip = "↓", "降序，点击切换为升序"
 				}
-				ui.Button(c, label).Width(30).Height(30).Tooltip(tip).OnClick(func() {
+				ui.Button(c, label).Width(30).Height(30).Padding(0).Tooltip(tip).OnClick(func() {
 					a.setSort(a.sortLabel, !a.sortDesc)
 				})
 			}

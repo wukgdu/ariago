@@ -16,7 +16,7 @@ func (a *App) addDialog(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "新建下载").FontSize(17).Bold().TextColor(p.Text)
 				ui.Spacer(c)
-				ui.Button(c, "✕").Width(30).Height(28).Background(ui.Transparent).Border(0, ui.Transparent).
+				ui.Button(c, "✕").Width(30).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
 					TextColor(p.Muted).OnClick(a.CloseAdd)
 			})
 
@@ -150,7 +150,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 			ui.Row(c).Height(56).PaddingX(20).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "设置").FontSize(17).Bold().TextColor(p.Text)
 				ui.Spacer(c)
-				ui.Button(c, "✕").Width(30).Height(28).Background(ui.Transparent).Border(0, ui.Transparent).
+				ui.Button(c, "✕").Width(30).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
 					TextColor(p.Muted).OnClick(a.CloseSettings)
 			})
 			ui.Box(c).Height(1).FillWidth().Background(p.Border)
