@@ -76,6 +76,11 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 1
+
       - name: Download artifacts
         uses: actions/download-artifact@v8
         with:
@@ -145,6 +150,26 @@ jobs:
 
           mapfile -d '' files < <(find assets -type f -print0 | sort -z)
 
+          # Release notes come from CHANGELOG.md: the section for this
+          # version, up to the next "## ". Without one, GitHub's generated
+          # notes stand in.
+          notes=()
+          have_notes=0
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="${TAG#v}" '
+              $0 ~ "^## " ver "([^0-9.]|$)" { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > notes.md
+            if [ -n "$(tr -d '[:space:]' < notes.md)" ]; then
+              notes=(--notes-file notes.md)
+              have_notes=1
+            fi
+          fi
+          if [ ${#notes[@]} -eq 0 ]; then
+            notes=(--generate-notes)
+          fi
+
           flags=()
           case "$TAG" in
             *-*) flags+=(--prerelease) ;;
@@ -153,7 +178,9 @@ jobs:
 
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --verify-tag \
-              --title "AriaGo ${TAG#v}" --generate-notes "${flags[@]}"
+              --title "AriaGo ${TAG#v}" "${notes[@]}" "${flags[@]}"
+          elif [ "$have_notes" = 1 ]; then
+            gh release edit "$TAG" --notes-file notes.md
           fi
 
           gh release upload "$TAG" "${files[@]}" --clobber
