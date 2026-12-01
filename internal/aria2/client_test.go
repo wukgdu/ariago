@@ -158,3 +158,65 @@ func TestUnauthorizedHTTP400(t *testing.T) {
 		t.Fatalf("err = %v, want an unauthorized RPC error", err)
 	}
 }
+
+func TestTellAllBatches(t *testing.T) {
+	var reqs []struct {
+		ID     string `json:"id"`
+		Method string `json:"method"`
+		Params []any  `json:"params"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&reqs); err != nil {
+			t.Error(err)
+			return
+		}
+		// Answered out of order on purpose: results match by id.
+		_, _ = w.Write([]byte(`[
+			{"jsonrpc":"2.0","id":"stopped","result":[]},
+			{"jsonrpc":"2.0","id":"active","result":[{"gid":"a","status":"active"}]},
+			{"jsonrpc":"2.0","id":"waiting","result":[{"gid":"w","status":"waiting"}]}
+		]`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("127.0.0.1", 6800, "secret")
+	c.endpoint = srv.URL + "/jsonrpc"
+	active, waiting, stopped, err := c.TellAll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 1 || active[0].GID != "a" {
+		t.Fatalf("active = %+v", active)
+	}
+	if len(waiting) != 1 || waiting[0].GID != "w" {
+		t.Fatalf("waiting = %+v", waiting)
+	}
+	if len(stopped) != 0 {
+		t.Fatalf("stopped = %+v", stopped)
+	}
+	if len(reqs) != 3 {
+		t.Fatalf("batch has %d calls, want 3", len(reqs))
+	}
+	for _, req := range reqs {
+		if len(req.Params) == 0 || req.Params[0] != "token:secret" {
+			t.Errorf("%s params = %#v, want the token first", req.Method, req.Params)
+		}
+	}
+}
+
+func TestTellAllFault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[
+			{"jsonrpc":"2.0","id":"active","result":[]},
+			{"jsonrpc":"2.0","id":"waiting","error":{"code":1,"message":"Unauthorized"}},
+			{"jsonrpc":"2.0","id":"stopped","result":[]}
+		]`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("127.0.0.1", 6800, "secret")
+	c.endpoint = srv.URL + "/jsonrpc"
+	if _, _, _, err := c.TellAll(context.Background()); err == nil {
+		t.Fatal("TellAll accepted a fault")
+	}
+}

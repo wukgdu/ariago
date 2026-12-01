@@ -71,8 +71,43 @@ type request struct {
 }
 
 type response struct {
+	ID     string          `json:"id"`
 	Result json.RawMessage `json:"result"`
 	Error  *RPCError       `json:"error"`
+}
+
+// post sends payload and returns the answer body with its HTTP status, so
+// callers can read an RPC error aria2 sends with a non-200 answer.
+func (c *Client) post(ctx context.Context, payload any) ([]byte, int, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, resp.StatusCode, err
+	}
+	return data, resp.StatusCode, nil
+}
+
+// withToken puts the RPC secret first, as aria2 expects.
+func (c *Client) withToken(params []any) []any {
+	if c.secret == "" {
+		return params
+	}
+	return append([]any{"token:" + c.secret}, params...)
 }
 
 // Call invokes one aria2 method. params may be nil.
@@ -80,31 +115,12 @@ func (c *Client) Call(ctx context.Context, method string, params []any, out any)
 	if params == nil {
 		params = []any{}
 	}
-	if c.secret != "" {
-		params = append([]any{"token:" + c.secret}, params...)
-	}
-	body, err := json.Marshal(request{
+	data, status, err := c.post(ctx, request{
 		JSONRPC: "2.0",
 		ID:      "ariago",
 		Method:  method,
-		Params:  params,
+		Params:  c.withToken(params),
 	})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
 		return err
 	}
@@ -113,8 +129,8 @@ func (c *Client) Call(ctx context.Context, method string, params []any, out any)
 	if parseErr == nil && env.Error != nil {
 		return env.Error
 	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("aria2: HTTP %s: %s", resp.Status, strings.TrimSpace(string(data)))
+	if status != http.StatusOK {
+		return statusError(status, data)
 	}
 	if parseErr != nil {
 		return fmt.Errorf("aria2: 无法解析响应: %w", parseErr)
@@ -123,6 +139,66 @@ func (c *Client) Call(ctx context.Context, method string, params []any, out any)
 		return nil
 	}
 	return json.Unmarshal(env.Result, out)
+}
+
+func statusError(status int, data []byte) error {
+	return fmt.Errorf("aria2: HTTP %d %s: %s", status, http.StatusText(status), strings.TrimSpace(string(data)))
+}
+
+// TellAll lists active, waiting and stopped downloads in one JSON-RPC
+// batch, so a poll is one request instead of three.
+func (c *Client) TellAll(ctx context.Context) (active, waiting, stopped []Status, err error) {
+	reqs := []request{
+		{JSONRPC: "2.0", ID: "active", Method: "aria2.tellActive", Params: c.withToken(nil)},
+		{JSONRPC: "2.0", ID: "waiting", Method: "aria2.tellWaiting", Params: c.withToken([]any{0, 200})},
+		{JSONRPC: "2.0", ID: "stopped", Method: "aria2.tellStopped", Params: c.withToken([]any{0, 100})},
+	}
+	data, status, err := c.post(ctx, reqs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var resps []response
+	if err := json.Unmarshal(data, &resps); err != nil {
+		// A non-200 answer carries one error object, as an unauthorized
+		// batch does, rather than the list of results.
+		var env response
+		if json.Unmarshal(data, &env) == nil && env.Error != nil {
+			return nil, nil, nil, env.Error
+		}
+		if status != http.StatusOK {
+			return nil, nil, nil, statusError(status, data)
+		}
+		return nil, nil, nil, fmt.Errorf("aria2: 无法解析批量响应: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, nil, nil, statusError(status, data)
+	}
+	if len(resps) != len(reqs) {
+		return nil, nil, nil, fmt.Errorf("aria2: 批量响应有 %d 个结果，期望 %d", len(resps), len(reqs))
+	}
+	for _, resp := range resps {
+		if resp.Error != nil {
+			return nil, nil, nil, resp.Error
+		}
+		var out any
+		switch resp.ID {
+		case "active":
+			out = &active
+		case "waiting":
+			out = &waiting
+		case "stopped":
+			out = &stopped
+		default:
+			continue
+		}
+		if len(resp.Result) == 0 || string(resp.Result) == "null" {
+			continue
+		}
+		if err := json.Unmarshal(resp.Result, out); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return active, waiting, stopped, nil
 }
 
 // Version returns aria2's version.

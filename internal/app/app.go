@@ -385,17 +385,35 @@ func (a *App) connectLoop(ctx context.Context) {
 	}
 }
 
+// How often the app polls aria2: quickly while something downloads, and
+// slowly when the queue is idle, where only a state change can matter.
+const (
+	pollActiveInterval = 900 * time.Millisecond
+	pollIdleInterval   = 3 * time.Second
+)
+
+// pollInterval is the wait before the poll that follows snap.
+func pollInterval(snap Snapshot) time.Duration {
+	for _, t := range snap.Tasks {
+		if t.Status == "active" {
+			return pollActiveInterval
+		}
+	}
+	return pollIdleInterval
+}
+
 func (a *App) pollLoop(ctx context.Context) {
-	ticker := time.NewTicker(900 * time.Millisecond)
-	defer ticker.Stop()
+	timer := time.NewTimer(pollActiveInterval)
+	defer timer.Stop()
 	failures := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
 		if a.rpc() == nil {
+			timer.Reset(pollIdleInterval)
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -421,10 +439,12 @@ func (a *App) pollLoop(ctx context.Context) {
 					})
 				}
 			}
+			timer.Reset(pollActiveInterval)
 			continue
 		}
 		failures = 0
 		a.applyAsync(snap)
+		timer.Reset(pollInterval(snap))
 	}
 }
 
@@ -434,15 +454,23 @@ func (a *App) fetch(ctx context.Context) (Snapshot, error) {
 	if c == nil {
 		return snap, errors.New("尚未连接 aria2")
 	}
-	active, err := c.TellActive(ctx)
-	if err != nil {
-		return snap, err
+	active, waiting, stopped, err := c.TellAll(ctx)
+	if err != nil && !aria2.IsRPCError(err) {
+		// Fall back for aria2 builds without JSON-RPC batches; an RPC
+		// error, such as a wrong secret, would fail one by one too.
+		active, err = c.TellActive(ctx)
+		if err != nil {
+			return snap, err
+		}
+		waiting, err = c.TellWaiting(ctx, 0, 200)
+		if err != nil {
+			return snap, err
+		}
+		stopped, err = c.TellStopped(ctx, 0, 100)
+		if err != nil {
+			return snap, err
+		}
 	}
-	waiting, err := c.TellWaiting(ctx, 0, 200)
-	if err != nil {
-		return snap, err
-	}
-	stopped, err := c.TellStopped(ctx, 0, 100)
 	if err != nil {
 		return snap, err
 	}
