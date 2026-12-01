@@ -235,6 +235,10 @@ func (a *App) detailActions(c *ui.Context, t *Task) {
 			a.selectOnly(t)
 			a.ShowInFolder()
 		})
+		ui.Button(c, "复制路径").Height(34).OnClick(func() {
+			a.selectOnly(t)
+			a.CopyPath()
+		})
 		ui.Spacer(c)
 		ui.Button(c, "移除").Height(34).TextColor(p.Danger).Border(1, p.Danger.Alpha(0.35)).OnClick(func() {
 			a.selectOnly(t)
