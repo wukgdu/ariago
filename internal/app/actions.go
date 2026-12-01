@@ -124,22 +124,37 @@ func (a *App) addURLs(urls []string, mirror bool, opts map[string]any) {
 	defer cancel()
 	added := 0
 	if mirror {
-		if _, err := c.AddURI(ctx, urls, opts); err != nil {
+		gid, err := c.AddURI(ctx, urls, opts)
+		if err != nil {
 			a.toastf("添加失败：%v", err)
 			return
 		}
 		added = 1
+		a.revealAfterAdd(gid)
 	} else {
 		for _, u := range urls {
-			if _, err := c.AddURI(ctx, []string{u}, opts); err != nil {
+			gid, err := c.AddURI(ctx, []string{u}, opts)
+			if err != nil {
 				a.toastf("添加失败：%v", err)
 				return
+			}
+			if added == 0 {
+				a.revealAfterAdd(gid)
 			}
 			added++
 		}
 	}
 	a.toastf("已添加 %d 个任务", added)
 	a.RefreshNow()
+}
+
+// revealAfterAdd marks a task to scroll to once the next poll lists it, so
+// a task added while the list is scrolled away still comes into view.
+func (a *App) revealAfterAdd(gid string) {
+	if gid == "" {
+		return
+	}
+	a.uiUpdate(func() { a.reveal = gid })
 }
 
 func parseURLs(text string) ([]string, error) {
@@ -262,6 +277,9 @@ func (a *App) addMetalinkFile(path string) {
 			return
 		}
 		a.toastf("已添加 %d 个任务", len(gids))
+		if len(gids) > 0 {
+			a.revealAfterAdd(gids[0])
+		}
 		a.RefreshNow()
 	}()
 }

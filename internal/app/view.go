@@ -206,6 +206,12 @@ func (a *App) listPane(c *ui.Context) {
 		list.Rows(func(row ui.ListRow) {
 			a.taskRow(c, visible[row.Index], row, compact)
 		})
+		if a.reveal != "" {
+			if idx := indexOfTask(visible, a.reveal); idx >= 0 {
+				a.list.ScrollTo(idx, ui.Start)
+				a.reveal = ""
+			}
+		}
 		if list.Changed() {
 			if a.cursor >= 0 && a.cursor < len(visible) {
 				a.selected = visible[a.cursor].GID

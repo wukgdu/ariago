@@ -224,6 +224,7 @@ type App struct {
 	cursor    int
 	sel       ui.Selection[string]
 	list      ui.ListState
+	reveal    string // GID of a task to show after adding it
 
 	filter     Filter
 	query      string
