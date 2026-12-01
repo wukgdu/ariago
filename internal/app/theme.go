@@ -112,7 +112,9 @@ func (a *App) theme() (*ui.Theme, Palette) {
 	t.Danger = p.Danger
 	t.Warning = p.Warning
 	t.Success = p.Accent
-	t.Selection = p.Selection
+	// Selection is the highlight of selected text, not a row's; the row
+	// color above is too close to the fields to see.
+	t.Selection = p.Accent.Alpha(0.35)
 	t.Focus = p.Accent
 	t.Radius = 10
 	t.Spacing = 4
