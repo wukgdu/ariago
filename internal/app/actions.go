@@ -44,10 +44,27 @@ func (a *App) newAddForm() AddForm {
 	}
 }
 
-// OpenAdd opens the new-download dialog.
+// OpenAdd opens the new-download dialog, prefilled with a link from the
+// clipboard when there is one.
 func (a *App) OpenAdd() {
 	a.add = a.newAddForm()
+	if mygo.App.IsReady() {
+		a.add.URLs = clipboardURLs(mygo.Clipboard.ReadText())
+	}
 	a.addOpen = true
+}
+
+// clipboardURLs returns text when it is one or more links the dialog
+// accepts, so a copied link is ready to download.
+func clipboardURLs(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+	if _, err := parseURLs(text); err != nil {
+		return ""
+	}
+	return text
 }
 
 // OpenAddWithURLs opens the dialog with URLs already filled in.

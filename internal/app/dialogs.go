@@ -29,7 +29,7 @@ func (a *App) addDialog(c *ui.Context) {
 					ui.Button(c, "导入 Metalink…").Height(26).OnClick(a.ImportMetalink)
 				})
 				ui.TextArea(c, &a.add.URLs).Height(108).Placeholder("https://example.com/file.zip\nhttps://example.com/another.iso").
-					FontSize(12.5).Border(1, p.Border).Radius(10)
+					FontSize(12.5).Border(1, p.Border).Radius(10).AutoFocus()
 				ui.Text(c, "支持 HTTP / HTTPS / FTP / SFTP。当前版本不支持 BT、Magnet 和 .torrent。").
 					FontSize(10.5).TextColor(p.Faint)
 
