@@ -1,5 +1,7 @@
 # AriaGo
 
+[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/ariago)
+
 一个清新、原生、专注本机的 aria2 下载管理器。用 Go 和
 [mygo](https://mygo.run/zh) 的原生 UI 写成。
 
