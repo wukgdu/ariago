@@ -155,6 +155,9 @@ func (a *App) filterBar(c *ui.Context) {
 				a.filter = Filter(f)
 				a.pickFirstVisible()
 			}
+			if a.filter == FilterComplete && complete > 0 {
+				ui.Button(c, "清空已完成").Height(30).OnClick(a.ClearFinished)
+			}
 			ui.Spacer(c)
 			ui.Textf(c, "队列 %d / %d", active+waiting, a.cfg.MaxConcurrent).FontSize(10.5).TextColor(p.Muted)
 			if ui.Select(c, &a.sortLabel, sortLabels).Width(110).Height(30).Changed() {
