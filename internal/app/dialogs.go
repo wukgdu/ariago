@@ -437,10 +437,11 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 	ui.Text(c, "记录").FontSize(12).Bold().TextColor(p.Text)
 	ui.Field(c, "历史记录保留数量", func() {
 		v := float64(a.settings.HistoryLimit)
-		ui.NumberInput(c, &v, 50, 5000, 50).Width(120).Height(32)
+		ui.NumberInput(c, &v, float64(historyLimitMin), float64(historyLimitMax), 50).Width(120).Height(32)
 		a.settings.HistoryLimit = int(v)
 	})
-	ui.Text(c, "最多保留多少条完成、失败记录；超出后删除最旧的。").FontSize(10.5).TextColor(p.Faint)
+	ui.Textf(c, "保留最近多少条完成、失败记录；超出后删除最旧的，范围 %d–%d 条。", historyLimitMin, historyLimitMax).
+		FontSize(10.5).TextColor(p.Faint)
 	ui.Text(c, "清空列表里的完成、失败记录，以及 aria2 的下载结果。已下载的文件不会被删除。").
 		FontSize(11).TextColor(p.Muted)
 	ui.Button(c, "清空完成记录").Height(32).TextColor(p.Danger).
