@@ -20,7 +20,7 @@ func (a *App) addDialog(c *ui.Context) {
 					TextColor(p.Muted).OnClick(a.CloseAdd)
 			})
 
-			ui.Scroll(c).MaxHeight(500).Shrink(0).Scrollbars(true).Children(func() {
+			ui.Scroll(c).MaxHeight(500).Shrink(0).Scrollbars(false).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, "下载链接").FontSize(12).Bold().TextColor(p.Text)
 					ui.Text(c, "每行一个").FontSize(10.5).TextColor(p.Faint)
@@ -176,7 +176,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 					ui.SidebarItem(c, "about", nil, "关于")
 				}).Width(170).FillHeight()
 				ui.Box(c).Width(1).FillHeight().Background(p.Border)
-				ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(20, 24).Gap(14).Children(func() {
+				ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(20, 24).Gap(14).Scrollbars(true).Children(func() {
 					switch a.settingsTab {
 					case "connection":
 						a.settingsConnection(c)
