@@ -66,7 +66,10 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 
 		ui.Column(c).Grow(1).MinWidth(110).Gap(2).Children(func() {
 			ui.Text(c, t.Name).FontSize(13).Bold().TextColor(p.Text).SingleLine().Ellipsis("…").Tooltip(t.Name)
-			ui.Text(c, a.subtitle(t)).FontSize(11.5).TextColor(p.Muted).SingleLine().Ellipsis("…")
+			sub := ui.Text(c, a.subtitle(t)).FontSize(11.5).TextColor(p.Muted).SingleLine().Ellipsis("…")
+			if t.Status == "error" {
+				sub = sub.Tooltip(t.ErrorDetail())
+			}
 		})
 
 		if !compact {

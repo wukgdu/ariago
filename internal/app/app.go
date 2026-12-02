@@ -151,6 +151,26 @@ func (t *Task) ErrorLabel() string {
 	return t.ErrorText
 }
 
+// ErrorDetail names the failure with aria2's code, what it means, and the
+// message aria2 gave, when it gave one.
+func (t *Task) ErrorDetail() string {
+	var parts []string
+	label := aria2.ErrorText(t.ErrorCode)
+	if t.ErrorCode > 0 {
+		parts = append(parts, fmt.Sprintf("错误码 %d", t.ErrorCode))
+		if label != "" && !strings.Contains(label, "错误码") {
+			parts = append(parts, label)
+		}
+	}
+	if msg := strings.TrimSpace(t.ErrorText); msg != "" {
+		parts = append(parts, msg)
+	}
+	if len(parts) == 0 {
+		return "下载失败"
+	}
+	return strings.Join(parts, " · ")
+}
+
 // Host is the first source's host.
 func (t *Task) Host() string {
 	for _, s := range t.Sources {
@@ -895,8 +915,8 @@ func (a *App) notify(t *Task, ok bool) {
 	if !ok {
 		title = "下载失败"
 		body = t.Name
-		if t.ErrorCode > 0 {
-			body += " · " + aria2.ErrorText(t.ErrorCode)
+		if t.ErrorCode > 0 || t.ErrorText != "" {
+			body += " · " + t.ErrorDetail()
 		}
 	}
 	n := mygo.NewNotification(mygo.NotificationOptions{

@@ -74,6 +74,12 @@ func (a *App) detailContent(c *ui.Context, t *Task) {
 			a.checksumSection(c, t)
 		}
 
+		if t.Status == "error" {
+			ui.Column(c).Padding(10, 12).Radius(8).Background(p.DangerSoft).Children(func() {
+				ui.Text(c, t.ErrorDetail()).FontSize(11.5).TextColor(p.Danger).Lines(1, 4).Selectable()
+			})
+		}
+
 		if t.Status != "complete" && t.Status != "error" {
 			ui.Row(c).Gap(10).Children(func() {
 				a.statCard(c, "速度", speedOrDash(t.DownSpeed), p.Accent)
