@@ -73,6 +73,7 @@ type Config struct {
 	SortDesc       bool     `json:"sortDesc"`
 	RecentDirs     []string `json:"recentDirs"`
 	LastAddDir     string   `json:"lastAddDir,omitempty"` // migrated into RecentDirs
+	TrayHintShown  bool     `json:"trayHintShown"`
 }
 
 // DefaultConfig returns a configuration using the given directories.

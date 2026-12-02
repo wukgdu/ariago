@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -90,5 +91,25 @@ func TestHistoryLimitValidation(t *testing.T) {
 		if err := c.Validate(); err == nil {
 			t.Errorf("HistoryLimit %d should not validate", n)
 		}
+	}
+}
+
+func TestTrayHintOnce(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir, dir, dir)
+	path := filepath.Join(dir, "config.json")
+	a := New(cfg, path)
+	if !a.markTrayHint() {
+		t.Fatal("the first hide should explain the tray")
+	}
+	if a.markTrayHint() {
+		t.Fatal("the hint should not show twice")
+	}
+	loaded, err := LoadConfig(path, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.TrayHintShown {
+		t.Fatal("trayHintShown was not saved")
 	}
 }

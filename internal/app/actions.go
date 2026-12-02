@@ -819,6 +819,35 @@ func (a *App) SaveSettings() {
 	}
 }
 
+// markTrayHint records that the app explained where the window went, once.
+func (a *App) markTrayHint() bool {
+	cfg := a.configCopy()
+	if cfg.TrayHintShown {
+		return false
+	}
+	cfg.TrayHintShown = true
+	a.setConfig(cfg)
+	if a.cfgPath != "" {
+		_ = cfg.Save(a.cfgPath)
+	}
+	return true
+}
+
+// HiddenToTray explains the first time the window only hides to the tray,
+// so closing it does not look like the app quit.
+func (a *App) HiddenToTray() {
+	if !a.markTrayHint() {
+		return
+	}
+	n := mygo.NewNotification(mygo.NotificationOptions{
+		ID:    "ariago-tray-hint",
+		Group: "ariago",
+		Title: "AriaGo 仍在运行",
+		Body:  "已最小化到系统托盘，点击托盘图标可以恢复窗口。",
+	})
+	go func() { _ = n.Show() }()
+}
+
 // RestoreDefaultSettings resets the settings form to the defaults, keeping
 // the connection identity and folders so saving does not move data or
 // change how aria2 is reached.

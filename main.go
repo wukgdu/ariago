@@ -150,6 +150,7 @@ func setup() {
 			e.PreventDefault()
 			a.SaveState()
 			win.Hide()
+			a.HiddenToTray()
 		}
 	})
 
