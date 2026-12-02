@@ -438,6 +438,20 @@ func readURLFile(path string) string {
 }
 
 // PauseSelected pauses the chosen tasks.
+// quickToggle pauses or resumes one task from its row.
+func (a *App) quickToggle(t *Task) {
+	gid := t.GID
+	if t.Status == "paused" {
+		a.runCmd("已继续", func(ctx context.Context, c *aria2.Client) error {
+			return c.Unpause(ctx, gid)
+		})
+		return
+	}
+	a.runCmd("已暂停", func(ctx context.Context, c *aria2.Client) error {
+		return c.Pause(ctx, gid)
+	})
+}
+
 func (a *App) PauseSelected() {
 	tasks := a.selectedTasks()
 	if len(tasks) == 0 {

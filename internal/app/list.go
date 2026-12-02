@@ -95,6 +95,20 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 
 		a.statusPill(c, t)
 
+		// A slot the width of the quick action keeps the row from moving
+		// when it appears on hover.
+		ui.Row(c).Size(22, 28).Center().Children(func() {
+			if !lr.Hovered() {
+				return
+			}
+			switch t.Status {
+			case "active", "waiting":
+				a.rowQuick(c, iconPause, "暂停", func() { a.quickToggle(t) })
+			case "paused":
+				a.rowQuick(c, iconPlay, "继续", func() { a.quickToggle(t) })
+			}
+		})
+
 		ui.PopoverMenuButton(c, "⋯", func(m *ui.Menu) {
 			a.selected = t.GID
 			if m.Item("打开文件夹").Chosen() {
@@ -109,6 +123,14 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 			}
 		}).Width(20).Height(28).Background(ui.Transparent).Border(0, ui.Transparent).TextColor(p.Faint)
 	})
+}
+
+// rowQuick draws a row's hover action as a small icon button.
+func (a *App) rowQuick(c *ui.Context, svg *ui.SVG, tip string, fn func()) {
+	p := a.palette()
+	b := ui.ButtonBase(c).Size(22, 28).Padding(0).Radius(6).Tooltip(tip)
+	b.OnClick(fn)
+	b.Children(func() { icon(c, svg, 12, p.Muted) })
 }
 
 func (a *App) subtitle(t *Task) string {
