@@ -220,3 +220,25 @@ func TestTellAllFault(t *testing.T) {
 		t.Fatal("TellAll accepted a fault")
 	}
 }
+
+func TestNewClientTrimsSecret(t *testing.T) {
+	var params []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params []any `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		params = req.Params
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("127.0.0.1", 6800, " secret\n")
+	c.endpoint = srv.URL + "/jsonrpc"
+	if err := c.Call(context.Background(), "aria2.pauseAll", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(params) == 0 || params[0] != "token:secret" {
+		t.Fatalf("params = %#v, want the trimmed token", params)
+	}
+}

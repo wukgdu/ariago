@@ -30,7 +30,7 @@ func NewClient(host string, port int, secret string) *Client {
 	}
 	return &Client{
 		endpoint: "http://" + net.JoinHostPort(host, fmt.Sprint(port)) + "/jsonrpc",
-		secret:   secret,
+		secret:   strings.TrimSpace(secret),
 		hc:       &http.Client{Timeout: 20 * time.Second},
 	}
 }

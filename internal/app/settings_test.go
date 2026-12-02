@@ -47,3 +47,13 @@ func TestSaveConfigWritesCloseToTray(t *testing.T) {
 		t.Fatal("notifyComplete was not saved as false")
 	}
 }
+
+func TestConfigTrimsSecret(t *testing.T) {
+	def := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	cfg := def
+	cfg.Secret = "  abc123\n"
+	cfg.Normalize(def)
+	if cfg.Secret != "abc123" {
+		t.Fatalf("Secret = %q, want it trimmed", cfg.Secret)
+	}
+}

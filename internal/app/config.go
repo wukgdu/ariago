@@ -114,6 +114,7 @@ func randomSecret() string {
 
 // Normalize fills defaults for missing or out-of-range values.
 func (c *Config) Normalize(def Config) {
+	c.Secret = strings.TrimSpace(c.Secret)
 	if c.Mode != ModeManaged && c.Mode != ModeAttach {
 		c.Mode = ModeAuto
 	}

@@ -764,6 +764,8 @@ func (a *App) CloseSettings() { a.settingsOpen = false }
 // SaveSettings validates and applies the settings.
 func (a *App) SaveSettings() {
 	c := a.settings
+	// A pasted secret often carries a trailing newline from the copy.
+	c.Secret = strings.TrimSpace(c.Secret)
 	if err := c.Validate(); err != nil {
 		a.settingsErr = true
 		a.settingsMsg = err.Error()
