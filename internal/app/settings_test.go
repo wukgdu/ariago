@@ -57,3 +57,38 @@ func TestConfigTrimsSecret(t *testing.T) {
 		t.Fatalf("Secret = %q, want it trimmed", cfg.Secret)
 	}
 }
+
+func TestRestoreDefaultSettings(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir, dir, dir)
+	cfg.Split = 4
+	cfg.Theme = ThemeDark
+	cfg.HistoryLimit = 2000
+	cfg.Port = 6999
+	cfg.Secret = "abc"
+	a := New(cfg, "")
+	a.settings = cfg
+
+	a.RestoreDefaultSettings()
+
+	if a.settings.Split != 16 || a.settings.Theme != ThemeLight || a.settings.HistoryLimit != 500 {
+		t.Fatalf("preferences were not restored: %+v", a.settings)
+	}
+	if a.settings.Port != 6999 || a.settings.Secret != "abc" || a.settings.DownloadDir != dir {
+		t.Fatalf("connection or folders changed: %+v", a.settings)
+	}
+	if a.settingsMsg == "" {
+		t.Fatal("restoring said nothing in the dialog")
+	}
+}
+
+func TestHistoryLimitValidation(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	for _, n := range []int{10, 6000} {
+		c := cfg
+		c.HistoryLimit = n
+		if err := c.Validate(); err == nil {
+			t.Errorf("HistoryLimit %d should not validate", n)
+		}
+	}
+}

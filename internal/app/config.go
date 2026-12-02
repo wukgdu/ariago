@@ -165,7 +165,7 @@ func (c *Config) Normalize(def Config) {
 	if c.Theme != ThemeLight && c.Theme != ThemeDark {
 		c.Theme = ThemeSystem
 	}
-	if c.HistoryLimit < 50 {
+	if c.HistoryLimit < 50 || c.HistoryLimit > 5000 {
 		c.HistoryLimit = def.HistoryLimit
 	}
 	if c.SplitPercent < 40 || c.SplitPercent > 85 {
@@ -307,6 +307,9 @@ func (c Config) Validate() error {
 	}
 	if n, err := ParseSize(c.MinSplitSize); err != nil || n < MinSplitMin || n > MinSplitMax {
 		problems = append(problems, "分段大小应在 1M–1024M 之间")
+	}
+	if c.HistoryLimit < 50 || c.HistoryLimit > 5000 {
+		problems = append(problems, "历史记录保留数量应在 50–5000 之间")
 	}
 	for _, s := range []struct {
 		name, value string

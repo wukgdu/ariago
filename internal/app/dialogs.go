@@ -430,10 +430,17 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 		ui.Button(c, "打开配置目录").Height(32).OnClick(a.OpenDataDir)
 		ui.Button(c, "打开 aria2 日志").Height(32).OnClick(a.OpenLog)
 		ui.Button(c, "重启应用").Height(32).OnClick(a.Restart)
+		ui.Button(c, "恢复默认设置").Height(32).OnClick(a.RestoreDefaultSettings)
 	})
 
 	ui.Box(c).Height(1).FillWidth().Background(p.Border)
 	ui.Text(c, "记录").FontSize(12).Bold().TextColor(p.Text)
+	ui.Field(c, "历史记录保留数量", func() {
+		v := float64(a.settings.HistoryLimit)
+		ui.NumberInput(c, &v, 50, 5000, 50).Width(120).Height(32)
+		a.settings.HistoryLimit = int(v)
+	})
+	ui.Text(c, "最多保留多少条完成、失败记录；超出后删除最旧的。").FontSize(10.5).TextColor(p.Faint)
 	ui.Text(c, "清空列表里的完成、失败记录，以及 aria2 的下载结果。已下载的文件不会被删除。").
 		FontSize(11).TextColor(p.Muted)
 	ui.Button(c, "清空完成记录").Height(32).TextColor(p.Danger).

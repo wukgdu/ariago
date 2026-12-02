@@ -813,6 +813,21 @@ func (a *App) SaveSettings() {
 	}
 }
 
+// RestoreDefaultSettings resets the settings form to the defaults, keeping
+// the connection identity and folders so saving does not move data or
+// change how aria2 is reached.
+func (a *App) RestoreDefaultSettings() {
+	s := a.settings
+	def := DefaultConfig(s.DataDir, s.DownloadDir, filepath.Dir(s.LogFile))
+	def.Mode, def.Port, def.Secret, def.Aria2 = s.Mode, s.Port, s.Secret, s.Aria2
+	def.DataDir, def.DownloadDir = s.DataDir, s.DownloadDir
+	def.SessionFile, def.LogFile, def.HistoryFile = s.SessionFile, s.LogFile, s.HistoryFile
+	def.RecentDirs = s.RecentDirs
+	a.settings = def
+	a.settingsErr = false
+	a.settingsMsg = "已恢复默认设置，保存后生效"
+}
+
 func (a *App) saveConfig(c Config) error {
 	c.SplitPercent = a.splitPct
 	a.setConfig(c)
