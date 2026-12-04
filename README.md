@@ -86,6 +86,8 @@ Linux 上会生成可执行文件、`.deb`、`.rpm` 和带 `install.sh` 的归�
 `build/`。`mygo build -platform darwin/universal,windows/amd64,linux/amd64`
 可以交叉编译。
 
+macOS 构建包使用 ad-hoc 签名，没有经过 Apple Developer ID 签名和公证。
+
 ## 数据与配置
 
 | 平台 | 配置 / 会话 / 历史 | 日志 |
