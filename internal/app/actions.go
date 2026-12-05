@@ -551,7 +551,10 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 	})
 }
 
-// RetrySelected retries failed or finished tasks.
+// RetrySelected queues failed or finished tasks again. aria2 cannot
+// restart a stopped download in place, so the old record is dropped once
+// the new one is accepted, and a failed single-file task resumes its
+// partial file instead of starting a second copy.
 func (a *App) RetrySelected() {
 	tasks := a.selectedTasks()
 	if len(tasks) == 0 {
@@ -563,44 +566,65 @@ func (a *App) RetrySelected() {
 		return
 	}
 	cfg := a.configCopy()
-	opts := map[string]any{
-		"dir":                       "",
-		"continue":                  "true",
-		"auto-file-renaming":        "true",
-		"split":                     strconv.Itoa(max(1, min(cfg.Split, 64))),
-		"max-connection-per-server": strconv.Itoa(max(1, min(cfg.MaxConnPerSrv, 16))),
-		"min-split-size":            strconv.FormatInt(cfg.MinSplitBytes(), 10),
-		"pause":                     boolString(cfg.StartPaused),
-	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		added := 0
+		first := ""
 		for _, t := range tasks {
 			if len(t.Sources) == 0 {
 				continue
 			}
-			o := make(map[string]any, len(opts)+1)
-			for k, v := range opts {
-				o[k] = v
+			if t.Status != "error" && t.Status != "complete" {
+				continue
 			}
-			o["dir"] = t.Dir
-			if o["dir"] == "" {
-				o["dir"] = cfg.DownloadDir
-			}
-			if _, err := c.AddURI(ctx, t.Sources, o); err != nil {
+			o := retryOptions(cfg, t)
+			gid, err := c.AddURI(ctx, t.Sources, o)
+			if err != nil {
 				a.toastf("重试失败：%v", err)
 				return
+			}
+			// The old stopped entry would otherwise stay next to the new
+			// one, as aria2 keeps its result until it is removed.
+			a.hist.Remove(t.GID)
+			_ = c.RemoveDownloadResult(ctx, t.GID)
+			if added == 0 {
+				first = gid
 			}
 			added++
 		}
 		if added == 0 {
-			a.toastf("没有可用的下载链接")
+			a.toastf("没有可重试的任务")
 			return
 		}
-		a.toastf("已重新添加 %d 个任务", added)
+		a.uiUpdate(func() { a.reveal = first })
+		a.toastf("已重新排队 %d 个任务", added)
 		a.RefreshNow()
 	}()
+}
+
+// retryOptions are the options for adding a stopped task again.
+func retryOptions(cfg Config, t *Task) map[string]any {
+	dir := t.Dir
+	if dir == "" {
+		dir = cfg.DownloadDir
+	}
+	opts := map[string]any{
+		"dir":                       dir,
+		"continue":                  "true",
+		"split":                     strconv.Itoa(max(1, min(cfg.Split, 64))),
+		"max-connection-per-server": strconv.Itoa(max(1, min(cfg.MaxConnPerSrv, 16))),
+		"min-split-size":            strconv.FormatInt(cfg.MinSplitBytes(), 10),
+		"pause":                     boolString(cfg.StartPaused),
+		"auto-file-renaming":        "true",
+	}
+	// A failed single-file task keeps its name, so aria2 picks up the
+	// .aria2 control file and resumes rather than writing a second file.
+	if t.Status == "error" && len(t.Files) <= 1 && t.Name != "" {
+		opts["out"] = t.Name
+		opts["auto-file-renaming"] = "false"
+	}
+	return opts
 }
 
 // MoveSelected moves a waiting task up or down in the queue.
