@@ -1,7 +1,7 @@
 {
   "name": "AriaGo",
   "identifier": "io.github.wukgdu.ariago",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "out": "build",
   "fileAssociations": [
     { "ext": ["metalink", "meta4"], "name": "Metalink", "mimeType": "application/metalink4+xml" }
