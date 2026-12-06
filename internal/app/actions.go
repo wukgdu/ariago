@@ -555,6 +555,10 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 	})
 	a.uiUpdate(func() {
 		for _, t := range tasks {
+			if t.GID == a.selected {
+				a.selected = ""
+				a.cursor = -1
+			}
 			if t.History {
 				delete(a.byGID, t.GID)
 			}

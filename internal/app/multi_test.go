@@ -36,3 +36,30 @@ func TestMultiSelectBar(t *testing.T) {
 		t.Fatal("a single selection should not show the batch bar")
 	}
 }
+
+// TestApplyDropsStaleSelection checks that a task that disappeared from a
+// poll does not stay in the selection, which would count as one too many.
+func TestApplyDropsStaleSelection(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	mk := func(gid, name string) *Task {
+		return &Task{GID: gid, Name: name, Status: "waiting", Total: 10}
+	}
+	a.apply(Snapshot{Tasks: []*Task{mk("1", "a.iso"), mk("2", "b.iso")}})
+
+	a.selected = "2"
+	a.sel.Clear()
+	a.sel.Add("2")
+
+	a.apply(Snapshot{Tasks: []*Task{mk("1", "a.iso")}})
+
+	if a.sel.Has("2") {
+		t.Fatal("the removed task is still selected")
+	}
+	if a.sel.Len() != 1 || !a.sel.Has("1") {
+		t.Fatalf("selection = %v, want just the first task", a.sel.All())
+	}
+	if a.selected != "1" {
+		t.Fatalf("selected = %q, want the first task", a.selected)
+	}
+}

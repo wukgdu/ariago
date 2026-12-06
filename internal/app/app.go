@@ -616,6 +616,14 @@ func (a *App) apply(snap Snapshot) {
 	a.tasks = tasks
 	a.byGID = byGID
 
+	// A removed or filtered task must not stay in the selection: the list
+	// bar counts its keys, so a stale gid would show one task too many.
+	for gid := range a.sel.All() {
+		if _, ok := byGID[gid]; !ok {
+			a.sel.Remove(gid)
+		}
+	}
+
 	for _, t := range a.tasks {
 		prev := a.seen[t.GID]
 		if t.Status == "active" {

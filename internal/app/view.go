@@ -203,7 +203,7 @@ func (a *App) listPane(c *ui.Context) {
 		} else {
 			a.cursor = -1
 		}
-		if a.sel.Len() == 0 && a.selected != "" {
+		if a.sel.Len() == 0 && a.selected != "" && a.byGID[a.selected] != nil {
 			a.sel.Add(a.selected)
 		}
 		a.list.Selected = &a.cursor
