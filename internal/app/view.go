@@ -285,14 +285,16 @@ func (a *App) listHeader(c *ui.Context, compact, scrolls bool) {
 		ui.Box(c).Size(34, 1)
 		ui.Text(c, "名称").FontSize(10.5).TextColor(p.Faint).Grow(1)
 		if !compact {
-			ui.Text(c, "大小").FontSize(10.5).TextColor(p.Faint).Width(70)
+			ui.Text(c, "大小").FontSize(10.5).TextColor(p.Faint).Width(70).TextAlign(ui.Center)
 		}
-		ui.Text(c, "进度").FontSize(10.5).TextColor(p.Faint).Width(160)
-		ui.Text(c, "速度").FontSize(10.5).TextColor(p.Faint).Width(80)
+		ui.Text(c, "进度").FontSize(10.5).TextColor(p.Faint).Width(160).TextAlign(ui.Center)
+		ui.Text(c, "速度").FontSize(10.5).TextColor(p.Faint).Width(80).TextAlign(ui.Center)
 		if !compact {
-			ui.Text(c, "剩余").FontSize(10.5).TextColor(p.Faint).Width(56)
+			ui.Text(c, "剩余").FontSize(10.5).TextColor(p.Faint).Width(56).TextAlign(ui.Center)
 		}
-		ui.Text(c, "状态").FontSize(10.5).TextColor(p.Faint).Width(60)
+		ui.Text(c, "状态").FontSize(10.5).TextColor(p.Faint).Width(60).TextAlign(ui.Center)
+		// The rows leave a slot for the hover action before the menu.
+		ui.Box(c).Size(22, 1)
 		ui.Box(c).Size(20, 1)
 	})
 }

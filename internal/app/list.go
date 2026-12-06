@@ -73,7 +73,7 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 		})
 
 		if !compact {
-			ui.Text(c, sizeText(t)).FontSize(12).TextColor(p.Muted).Width(70).SingleLine()
+			ui.Text(c, sizeText(t)).FontSize(12).TextColor(p.Muted).Width(70).TextAlign(ui.Center).SingleLine()
 		}
 
 		ui.Row(c).Width(160).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -87,13 +87,13 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 		})
 
 		if t.Status == "active" {
-			ui.Text(c, speedOrDash(t.DownSpeed)).FontSize(12).Bold().TextColor(p.Accent).Width(80).SingleLine()
+			ui.Text(c, speedOrDash(t.DownSpeed)).FontSize(12).Bold().TextColor(p.Accent).Width(80).TextAlign(ui.Center).SingleLine()
 		} else {
-			ui.Text(c, "—").FontSize(12).TextColor(p.Faint).Width(80).SingleLine()
+			ui.Text(c, "—").FontSize(12).TextColor(p.Faint).Width(80).TextAlign(ui.Center).SingleLine()
 		}
 
 		if !compact {
-			ui.Text(c, t.ETA()).FontSize(11.5).TextColor(p.Muted).Width(56).SingleLine()
+			ui.Text(c, t.ETA()).FontSize(11.5).TextColor(p.Muted).Width(56).TextAlign(ui.Center).SingleLine()
 		}
 
 		a.statusPill(c, t)
@@ -124,7 +124,7 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 			if m.Item("移除").Chosen() {
 				a.RemoveSelected()
 			}
-		}).Width(20).Height(28).Background(ui.Transparent).Border(0, ui.Transparent).TextColor(p.Faint)
+		}).Width(20).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).TextColor(p.Faint)
 	})
 }
 
