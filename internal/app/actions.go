@@ -31,6 +31,10 @@ type AddForm struct {
 	Proxy       string
 	User        string
 	Pass        string
+	FTPUser     string
+	FTPPass     string
+	ProxyUser   string
+	ProxyPass   string
 	Advanced    bool
 	Error       string
 }
@@ -212,9 +216,17 @@ func (a *App) addOptions(f AddForm, single bool) map[string]any {
 	if v := strings.TrimSpace(f.Proxy); v != "" {
 		opts["all-proxy"] = v
 	}
+	if v := strings.TrimSpace(f.ProxyUser); v != "" {
+		opts["all-proxy-user"] = v
+		opts["all-proxy-passwd"] = f.ProxyPass
+	}
 	if v := strings.TrimSpace(f.User); v != "" {
 		opts["http-user"] = v
 		opts["http-passwd"] = f.Pass
+	}
+	if v := strings.TrimSpace(f.FTPUser); v != "" {
+		opts["ftp-user"] = v
+		opts["ftp-passwd"] = f.FTPPass
 	}
 	return opts
 }

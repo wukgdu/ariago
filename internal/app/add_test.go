@@ -154,3 +154,39 @@ func TestRecentDirsMenu(t *testing.T) {
 		t.Fatalf("Dir = %q after picking %q", a.add.Dir, want)
 	}
 }
+
+func TestAddOptionsAuth(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	f := a.newAddForm()
+	f.Proxy = " http://127.0.0.1:7890 "
+	f.ProxyUser = "pu"
+	f.ProxyPass = "pp"
+	f.User = "hu"
+	f.Pass = "hp"
+	f.FTPUser = "fu"
+	f.FTPPass = "fp"
+
+	opts := a.addOptions(f, true)
+	want := map[string]any{
+		"all-proxy":        "http://127.0.0.1:7890",
+		"all-proxy-user":   "pu",
+		"all-proxy-passwd": "pp",
+		"http-user":        "hu",
+		"http-passwd":      "hp",
+		"ftp-user":         "fu",
+		"ftp-passwd":       "fp",
+	}
+	for k, v := range want {
+		if opts[k] != v {
+			t.Errorf("%s = %v, want %v", k, opts[k], v)
+		}
+	}
+
+	empty := a.addOptions(a.newAddForm(), true)
+	for _, k := range []string{"all-proxy-user", "all-proxy-passwd", "http-user", "http-passwd", "ftp-user", "ftp-passwd"} {
+		if _, ok := empty[k]; ok {
+			t.Errorf("empty form sets %s", k)
+		}
+	}
+}

@@ -88,16 +88,32 @@ func (a *App) addDialog(c *ui.Context) {
 					ui.Field(c, "User-Agent", func() {
 						ui.TextInput(c, &a.add.UserAgent).Grow(1).Height(32).FontSize(12)
 					})
+					ui.Row(c).Gap(12).Children(func() {
+						ui.Field(c, "HTTP 用户名", func() {
+							ui.TextInput(c, &a.add.User).Grow(1).Height(32).FontSize(12)
+						}).Grow(1)
+						ui.Field(c, "HTTP 密码", func() {
+							ui.TextInput(c, &a.add.Pass).Grow(1).Height(32).FontSize(12).Password()
+						}).Grow(1)
+					})
+					ui.Row(c).Gap(12).Children(func() {
+						ui.Field(c, "FTP 用户名", func() {
+							ui.TextInput(c, &a.add.FTPUser).Grow(1).Height(32).FontSize(12)
+						}).Grow(1)
+						ui.Field(c, "FTP 密码", func() {
+							ui.TextInput(c, &a.add.FTPPass).Grow(1).Height(32).FontSize(12).Password()
+						}).Grow(1)
+					})
 					ui.Field(c, "代理", func() {
 						ui.TextInput(c, &a.add.Proxy).Grow(1).Height(32).FontSize(12).
 							Placeholder("如 http://127.0.0.1:7890")
 					})
 					ui.Row(c).Gap(12).Children(func() {
-						ui.Field(c, "HTTP 用户名", func() {
-							ui.TextInput(c, &a.add.User).Grow(1).Height(32).FontSize(12)
+						ui.Field(c, "代理用户名", func() {
+							ui.TextInput(c, &a.add.ProxyUser).Grow(1).Height(32).FontSize(12)
 						}).Grow(1)
-						ui.Field(c, "密码", func() {
-							ui.TextInput(c, &a.add.Pass).Grow(1).Height(32).FontSize(12).Password()
+						ui.Field(c, "代理密码", func() {
+							ui.TextInput(c, &a.add.ProxyPass).Grow(1).Height(32).FontSize(12).Password()
 						}).Grow(1)
 					})
 				})
