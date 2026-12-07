@@ -48,7 +48,7 @@ aria2 仍会把文件截断到最终长度，所以 `ls -l` 会显示完整大�
 ## 环境
 
 - Go 1.27 或更高
-- [aria2](https://aria2.github.io/)（`aria2c` 在 `PATH` 中，或在设置里填写路径）
+- [aria2](https://github.com/aria2/aria2)（`aria2c` 在 `PATH` 中，或在设置里填写路径；官网：https://aria2.github.io/）
 - Linux 需要 GTK 3 运行库；托盘需要 `libayatana-appindicator3`
 
 ## 开发与运行
