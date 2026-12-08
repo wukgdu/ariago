@@ -594,7 +594,14 @@ func (a *App) RetrySelected() {
 			if t.Status != "error" && t.Status != "complete" {
 				continue
 			}
+			old, err := c.GetOption(ctx, t.GID)
+			if err != nil {
+				// A task kept only in the local history has no options
+				// left to copy.
+				old = nil
+			}
 			o := retryOptions(cfg, t)
+			mergeRetryOptions(o, old)
 			gid, err := c.AddURI(ctx, t.Sources, o)
 			if err != nil {
 				a.toastf("重试失败：%v", err)
@@ -641,6 +648,45 @@ func retryOptions(cfg Config, t *Task) map[string]any {
 		opts["auto-file-renaming"] = "false"
 	}
 	return opts
+}
+
+// retryCopyKeys are the per-task options a retry keeps from the stopped
+// download: credentials, proxy, headers and connection tuning.
+var retryCopyKeys = []string{
+	"referer",
+	"user-agent",
+	"http-user",
+	"http-passwd",
+	"ftp-user",
+	"ftp-passwd",
+	"all-proxy",
+	"all-proxy-user",
+	"all-proxy-passwd",
+	"split",
+	"max-connection-per-server",
+	"min-split-size",
+}
+
+// mergeRetryOptions copies what aria2 still knows about the stopped task
+// into the options for adding it again, so a retry does not lose its
+// authentication, proxy or request headers.
+func mergeRetryOptions(opts map[string]any, old map[string]string) {
+	for _, k := range retryCopyKeys {
+		if v := strings.TrimSpace(old[k]); v != "" {
+			opts[k] = v
+		}
+	}
+	if h := old["header"]; strings.TrimSpace(h) != "" {
+		var lines []string
+		for _, line := range strings.Split(h, "\n") {
+			if s := strings.TrimSpace(line); s != "" {
+				lines = append(lines, s)
+			}
+		}
+		if len(lines) > 0 {
+			opts["header"] = lines
+		}
+	}
 }
 
 // MoveSelected moves a waiting task up or down in the queue.

@@ -72,6 +72,13 @@ func TestRetryReplacesOldEntry(t *testing.T) {
 				mu.Unlock()
 				added <- "new-gid"
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"new-gid"}`))
+			case "aria2.getOption":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{
+					"http-user":"u","http-passwd":"p",
+					"all-proxy":"http://127.0.0.1:7890/","all-proxy-user":"pu","all-proxy-passwd":"pp",
+					"referer":"https://example.com/","user-agent":"UA","header":"Cookie: a=b\n",
+					"split":"4","max-connection-per-server":"2","min-split-size":"2097152"
+				}}`))
 			case "aria2.removeDownloadResult":
 				var gid string
 				if len(one.Params) > 1 {
@@ -125,6 +132,25 @@ func TestRetryReplacesOldEntry(t *testing.T) {
 	mu.Unlock()
 	if opts["out"] != "file.iso" || opts["auto-file-renaming"] != "false" || opts["continue"] != "true" {
 		t.Fatalf("retry options = %v, want resume in place", opts)
+	}
+	for k, want := range map[string]string{
+		"http-user":                 "u",
+		"http-passwd":               "p",
+		"all-proxy":                 "http://127.0.0.1:7890/",
+		"all-proxy-user":            "pu",
+		"all-proxy-passwd":          "pp",
+		"referer":                   "https://example.com/",
+		"user-agent":                "UA",
+		"split":                     "4",
+		"max-connection-per-server": "2",
+		"min-split-size":            "2097152",
+	} {
+		if opts[k] != want {
+			t.Errorf("%s = %v, want the stopped task's %v", k, opts[k], want)
+		}
+	}
+	if h, ok := opts["header"].([]any); !ok || len(h) != 1 || h[0] != "Cookie: a=b" {
+		t.Errorf("header = %#v, want the copied cookie header", opts["header"])
 	}
 
 	select {
