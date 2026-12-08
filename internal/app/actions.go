@@ -85,6 +85,7 @@ func (a *App) rememberAddDir(dir string) {
 // clipboard when there is one.
 func (a *App) OpenAdd() {
 	a.add = a.newAddForm()
+	a.editGID = ""
 	if mygo.App.IsReady() {
 		a.add.URLs = clipboardURLs(mygo.Clipboard.ReadText())
 	}
@@ -108,6 +109,7 @@ func clipboardURLs(text string) string {
 func (a *App) OpenAddWithURLs(text string) {
 	a.add = a.newAddForm()
 	a.add.URLs = strings.TrimSpace(text)
+	a.editGID = ""
 	a.addOpen = true
 }
 
@@ -115,6 +117,97 @@ func (a *App) OpenAddWithURLs(text string) {
 func (a *App) CloseAdd() {
 	a.addOpen = false
 	a.add.Error = ""
+	a.editGID = ""
+}
+
+// OpenEdit fills the new-download form with a task's current settings, then
+// adds it again with whatever the user changes.
+func (a *App) OpenEdit(t *Task) {
+	c := a.rpc()
+	if c == nil {
+		a.toastf("还没有连接 aria2")
+		return
+	}
+	gid := t.GID
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		opts, _ := c.GetOption(ctx, gid)
+		a.uiUpdate(func() {
+			a.add = a.editAddForm(t, opts)
+			a.editGID = gid
+			a.add.Error = ""
+			a.addOpen = true
+		})
+	}()
+}
+
+// editAddForm is the new-download form filled from a task and its aria2
+// options, so the dialog starts at what the task actually uses.
+func (a *App) editAddForm(t *Task, opts map[string]string) AddForm {
+	f := a.newAddForm()
+	f.URLs = strings.Join(t.Sources, "\n")
+	f.Mirror = len(t.Sources) > 1
+	if t.Dir != "" {
+		f.Dir = t.Dir
+	}
+	if v := strings.TrimSpace(opts["dir"]); v != "" {
+		f.Dir = v
+	}
+	if v := strings.TrimSpace(opts["out"]); v != "" {
+		f.Out = v
+	} else {
+		f.Out = t.Name
+	}
+	if n, err := strconv.Atoi(opts["split"]); err == nil && n > 0 {
+		f.Split = n
+	}
+	if n, err := strconv.ParseInt(opts["min-split-size"], 10, 64); err == nil && n > 0 {
+		f.MinSplit = sizeValue(n)
+	}
+	if n, err := strconv.ParseInt(opts["max-download-limit"], 10, 64); err == nil && n > 0 {
+		f.Speed = sizeValue(n)
+	}
+	f.Referer = opts["referer"]
+	f.UserAgent = opts["user-agent"]
+	f.Cookie = cookieHeader(opts["header"])
+	f.Proxy = opts["all-proxy"]
+	f.ProxyUser = opts["all-proxy-user"]
+	f.ProxyPass = opts["all-proxy-passwd"]
+	f.User = opts["http-user"]
+	f.Pass = opts["http-passwd"]
+	f.FTPUser = opts["ftp-user"]
+	f.FTPPass = opts["ftp-passwd"]
+	f.StartPaused = t.Status == "paused" || opts["pause"] == "true"
+	f.Advanced = f.Referer != "" || f.Cookie != "" || f.UserAgent != "" ||
+		f.Proxy != "" || f.ProxyUser != "" || f.User != "" || f.FTPUser != ""
+	return f
+}
+
+// sizeValue renders bytes as the shortest aria2 size, such as 4M.
+func sizeValue(n int64) string {
+	for _, u := range []struct {
+		unit   int64
+		suffix string
+	}{
+		{1 << 30, "G"}, {1 << 20, "M"}, {1 << 10, "K"},
+	} {
+		if n >= u.unit && n%u.unit == 0 {
+			return strconv.FormatInt(n/u.unit, 10) + u.suffix
+		}
+	}
+	return strconv.FormatInt(n, 10)
+}
+
+// cookieHeader returns the Cookie line of aria2's header option.
+func cookieHeader(h string) string {
+	for _, line := range strings.Split(h, "\n") {
+		line = strings.TrimSpace(line)
+		if len(line) > 7 && strings.EqualFold(line[:7], "cookie:") {
+			return strings.TrimSpace(line[7:])
+		}
+	}
+	return ""
 }
 
 // SubmitAdd validates the form and starts the downloads.
@@ -132,17 +225,138 @@ func (a *App) SubmitAdd() {
 		a.add.Error = "还没有连接 aria2，请稍后再试"
 		return
 	}
-	urls, skipped := a.dropKnownURLs(urls)
-	if len(urls) == 0 {
-		a.add.Error = "这些链接已经在任务列表中"
-		return
-	}
 	f := a.add
+	editing := a.editGID
+	skipped := 0
+	if editing == "" {
+		urls, skipped = a.dropKnownURLs(urls)
+		if len(urls) == 0 {
+			a.add.Error = "这些链接已经在任务列表中"
+			return
+		}
+	}
 	opts := a.addOptions(f, len(urls) == 1)
 	a.addOpen = false
 	a.add.Error = ""
 	a.rememberAddDir(f.Dir)
+	if editing != "" {
+		a.editGID = ""
+		// Resuming the same file needs the old name and no renaming.
+		opts["continue"] = "true"
+		opts["auto-file-renaming"] = "false"
+		go a.editAndResume(editing, urls, opts)
+		return
+	}
 	go a.addURLs(urls, f.Mirror, opts, skipped)
+}
+
+// editAndResume stops a task and adds it again with the settings just
+// edited. aria2 fixes a download's options when it is added, so a new
+// request is the only way to change them; the file and its .aria2 control
+// file let it continue where it stopped.
+func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
+	c := a.rpc()
+	if c == nil {
+		a.toastf("还没有连接 aria2")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	st, statErr := c.TellStatus(ctx, gid)
+	oldOpts, _ := c.GetOption(ctx, gid)
+	oldStatus := ""
+	var oldInfo aria2.Status
+	removed := false
+	if statErr == nil {
+		oldInfo = st
+		oldStatus = st.Status
+		switch st.Status {
+		case "active", "waiting", "paused":
+			if err := c.Remove(ctx, gid); err != nil {
+				a.toastf("停止旧任务失败：%v", err)
+				return
+			}
+			removed = true
+			// The file must be free before the new request opens it.
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				st, err := c.TellStatus(ctx, gid)
+				if err != nil || st.Status == "removed" {
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+	}
+
+	newGID, err := c.AddURI(ctx, urls, opts)
+	if err != nil {
+		if removed {
+			// The old task is gone but its files remain: add it back with
+			// what aria2 still knew about it, so a failed edit does not
+			// leave the user without the download.
+			restore := restoreOptions(a.configCopy(), oldOpts, oldStatus)
+			if restoredGID, rerr := c.AddURI(ctx, urls, restore); rerr != nil {
+				if statErr == nil {
+					a.rememberLostTask(oldInfo, urls, err, rerr)
+				}
+				a.toastf("修改失败：%v；恢复原任务也失败：%v；原文件仍保留", err, rerr)
+				a.RefreshNow()
+			} else {
+				_ = c.RemoveDownloadResult(ctx, gid)
+				a.uiUpdate(func() { a.reveal = restoredGID })
+				a.toastf("修改失败：%v；已恢复原任务", err)
+				a.RefreshNow()
+			}
+		} else {
+			a.toastf("修改失败：%v", err)
+		}
+		return
+	}
+	a.hist.Remove(gid)
+	_ = c.RemoveDownloadResult(ctx, gid)
+	a.uiUpdate(func() { a.reveal = newGID })
+	a.toastf("已按新设置续传")
+	a.RefreshNow()
+}
+
+// restoreOptions rebuilds the options of a task that was removed for an
+// edit, so it can be added back when the new options are rejected.
+func restoreOptions(cfg Config, old map[string]string, status string) map[string]any {
+	restored := retryOptions(cfg, &Task{
+		Status: "error",
+		Dir:    old["dir"],
+		Name:   old["out"],
+	})
+	mergeRetryOptions(restored, old)
+	restored["continue"] = "true"
+	restored["auto-file-renaming"] = "false"
+	if name := old["out"]; name != "" {
+		restored["out"] = name
+	}
+	if status != "" {
+		restored["pause"] = boolString(status == "paused")
+	}
+	return restored
+}
+
+// rememberLostTask records a task whose edit and rollback both failed, so
+// its link stays in the list as a failed task instead of disappearing.
+func (a *App) rememberLostTask(st aria2.Status, urls []string, editErr, restoreErr error) {
+	a.hist.Record(HistoryEntry{
+		GID:          st.GID,
+		Name:         st.Name(),
+		Dir:          st.Dir,
+		URIs:         urls,
+		Total:        st.Total(),
+		NumPieces:    st.PieceCount(),
+		Bitfield:     st.Bitfield,
+		Status:       "error",
+		ErrorMessage: fmt.Sprintf("修改参数失败，未能恢复：%v；%v", editErr, restoreErr),
+		AddedAt:      time.Now(),
+		FinishedAt:   time.Now(),
+	})
 }
 
 // dropKnownURLs removes links that are already queued, downloading or

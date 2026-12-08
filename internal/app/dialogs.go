@@ -10,11 +10,16 @@ func (a *App) addDialog(c *ui.Context) {
 		return
 	}
 	p := a.palette()
+	editing := a.editGID != ""
+	title, submit := "新建下载", "开始下载"
+	if editing {
+		title, submit = "修改下载设置", "保存并续传"
+	}
 	ui.Modal(c, &a.addOpen, func() {
 		ui.Column(c).Width(660).Padding(22).Gap(12).Background(p.Card).Radius(14).Border(1, p.Border).
 			Shadow(0, 12, 30, 0, p.Shadow).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "新建下载").FontSize(17).Bold().TextColor(p.Text)
+				ui.Text(c, title).FontSize(17).Bold().TextColor(p.Text)
 				ui.Spacer(c)
 				ui.Button(c, "✕").Width(30).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
 					TextColor(p.Muted).OnClick(a.CloseAdd)
@@ -25,13 +30,24 @@ func (a *App) addDialog(c *ui.Context) {
 					ui.Text(c, "下载链接").FontSize(12).Bold().TextColor(p.Text)
 					ui.Text(c, "每行一个").FontSize(10.5).TextColor(p.Faint)
 					ui.Spacer(c)
-					ui.Button(c, "粘贴").Height(26).OnClick(a.PasteClipboard)
-					ui.Button(c, "导入 Metalink…").Height(26).OnClick(a.ImportMetalink)
+					if !editing {
+						ui.Button(c, "粘贴").Height(26).OnClick(a.PasteClipboard)
+						ui.Button(c, "导入 Metalink…").Height(26).OnClick(a.ImportMetalink)
+					}
 				})
-				ui.TextArea(c, &a.add.URLs).Height(108).Placeholder("https://example.com/file.zip\nhttps://example.com/another.iso").
+				links := ui.TextArea(c, &a.add.URLs).Height(108).
+					Placeholder("https://example.com/file.zip\nhttps://example.com/another.iso").
 					FontSize(12.5).Border(1, p.Border).Radius(10).AutoFocus()
-				ui.Text(c, "支持 HTTP / HTTPS / FTP / SFTP。当前版本不支持 BT、Magnet 和 .torrent。").
-					FontSize(10.5).TextColor(p.Faint)
+				if editing {
+					links.ReadOnly(true)
+				}
+				if editing {
+					ui.Text(c, "保存后会停止当前任务，并用原文件继续下载；链接不可修改。").
+						FontSize(10.5).TextColor(p.Faint)
+				} else {
+					ui.Text(c, "支持 HTTP / HTTPS / FTP / SFTP。当前版本不支持 BT、Magnet 和 .torrent。").
+						FontSize(10.5).TextColor(p.Faint)
+				}
 
 				ui.Field(c, "保存到", func() {
 					ui.Row(c).Gap(8).Children(func() {
@@ -74,7 +90,9 @@ func (a *App) addDialog(c *ui.Context) {
 				})
 
 				ui.Row(c).Gap(18).Children(func() {
-					ui.Checkbox(c, &a.add.Mirror, "多行合并为同一任务的镜像")
+					if !editing {
+						ui.Checkbox(c, &a.add.Mirror, "多行合并为同一任务的镜像")
+					}
 					ui.Checkbox(c, &a.add.StartPaused, "添加后暂停")
 				})
 
@@ -126,7 +144,7 @@ func (a *App) addDialog(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Spacer(c)
 				ui.Button(c, "取消").Height(34).OnClick(a.CloseAdd)
-				ui.PrimaryButton(c, "开始下载").Height(34).PaddingX(18).OnClick(a.SubmitAdd)
+				ui.PrimaryButton(c, submit).Height(34).PaddingX(18).OnClick(a.SubmitAdd)
 			})
 		})
 	})

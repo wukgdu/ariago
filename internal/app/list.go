@@ -39,6 +39,11 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 				a.RetrySelected()
 			}
 		}
+		if t.Status == "active" || t.Status == "waiting" || t.Status == "paused" {
+			if m.Item("修改参数并续传…").Chosen() {
+				a.OpenEdit(t)
+			}
+		}
 		if m.Item("打开文件").Chosen() {
 			a.OpenSelected()
 		}

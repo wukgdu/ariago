@@ -50,6 +50,9 @@ func (a *App) View(c *ui.Context) {
 	a.addDialog(c)
 	a.settingsDialog(c)
 	a.confirmDialog(c)
+	if !a.addOpen {
+		a.editGID = ""
+	}
 }
 
 func (a *App) header(c *ui.Context) {

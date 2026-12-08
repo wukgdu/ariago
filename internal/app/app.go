@@ -259,6 +259,7 @@ type App struct {
 
 	addOpen      bool
 	add          AddForm
+	editGID      string // task being edited and resumed, not a new one
 	settingsOpen bool
 	settingsTab  string
 	settings     Config
