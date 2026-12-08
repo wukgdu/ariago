@@ -903,22 +903,35 @@ func (a *App) SaveSettings() {
 	}
 	a.applyThemeSource()
 	_ = mygo.App.SetOpenAtLogin(c.AutoStart)
-	if cl := a.rpc(); cl != nil {
+
+	applied := false
+	if needRestart {
+		// The daemon starts again with this configuration, so the running
+		// one need not take it.
+	} else if cl := a.rpc(); cl != nil {
 		opts := c.GlobalOptions()
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			_ = cl.ChangeGlobalOption(ctx, opts)
-		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := cl.ChangeGlobalOption(ctx, opts)
+		cancel()
+		if err != nil {
+			a.settingsErr = true
+			a.settingsMsg = "设置已保存，但应用到 aria2 失败：" + err.Error()
+			return
+		}
+		applied = true
 	}
+
 	a.settingsOpen = false
 	a.settingsErr = false
 	a.settingsMsg = ""
-	if needRestart {
+	switch {
+	case needRestart:
 		a.RestartConnection()
 		a.toastf("设置已保存，正在重新连接 aria2")
-	} else {
-		a.toastf("设置已保存")
+	case applied:
+		a.toastf("设置已保存并已生效")
+	default:
+		a.toastf("设置已保存，连接 aria2 后生效")
 	}
 }
 
