@@ -235,7 +235,7 @@ func (a *App) SubmitAdd() {
 			return
 		}
 	}
-	opts := a.addOptions(f, len(urls) == 1)
+	opts := a.addOptions(f, f.Mirror || len(urls) == 1)
 	a.addOpen = false
 	a.add.Error = ""
 	a.rememberAddDir(f.Dir)
@@ -290,6 +290,14 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		}
 	}
 
+	// A task may finish while its dialog is open. Then this becomes a
+	// copy, like re-downloading a finished task: the old one stays.
+	completed := statErr == nil && oldStatus == "complete"
+	if completed {
+		opts["continue"] = "false"
+		opts["auto-file-renaming"] = "true"
+	}
+
 	newGID, err := c.AddURI(ctx, urls, opts)
 	if err != nil {
 		if removed {
@@ -314,10 +322,16 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		}
 		return
 	}
-	a.hist.Remove(gid)
-	_ = c.RemoveDownloadResult(ctx, gid)
+	if !completed {
+		a.hist.Remove(gid)
+		_ = c.RemoveDownloadResult(ctx, gid)
+	}
 	a.uiUpdate(func() { a.reveal = newGID })
-	a.toastf("已按新设置续传")
+	if completed {
+		a.toastf("任务已完成，已按新设置下载副本")
+	} else {
+		a.toastf("已按新设置续传")
+	}
 	a.RefreshNow()
 }
 

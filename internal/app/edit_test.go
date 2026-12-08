@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wukgdu/ariago/internal/aria2"
 )
@@ -303,5 +304,78 @@ func TestEditKeepsLinkWhenRollbackFails(t *testing.T) {
 	e := entries[0]
 	if e.Status != "error" || len(e.URIs) != 1 || e.URIs[0] != "https://example.com/file.iso" {
 		t.Fatalf("history entry = %+v, want a failed task with its link", e)
+	}
+}
+
+func TestEditAfterCompletionKeepsTask(t *testing.T) {
+	var mu sync.Mutex
+	removed := make(chan string, 1)
+	var addOpts map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var one struct {
+			Method string            `json:"method"`
+			Params []json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(body, &one); err == nil && one.Method != "" {
+			mu.Lock()
+			defer mu.Unlock()
+			switch one.Method {
+			case "aria2.tellStatus":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{
+					"gid":"old","status":"complete","dir":"/data","totalLength":"100","completedLength":"100",
+					"files":[{"index":"1","path":"/data/file.iso","length":"100","completedLength":"100",
+						"uris":[{"uri":"https://example.com/file.iso","status":"used"}]}]
+				}}`))
+			case "aria2.getOption":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"dir":"/data","out":"file.iso"}}`))
+			case "aria2.addUri":
+				if len(one.Params) > 2 {
+					_ = json.Unmarshal(one.Params[2], &addOpts)
+				}
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"new-gid"}`))
+			case "aria2.removeDownloadResult":
+				removed <- "called"
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			default:
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"jsonrpc":"2.0","id":"active","result":[]},
+			{"jsonrpc":"2.0","id":"waiting","result":[]},
+			{"jsonrpc":"2.0","id":"stopped","result":[]}
+		]`))
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, _ := strconv.Atoi(u.Port())
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.setRPC(nil, aria2.NewClient("127.0.0.1", port, "secret"), "1.37.0")
+	a.hist.Record(HistoryEntry{GID: "old", Name: "file.iso", Status: "complete"})
+
+	opts := map[string]any{"dir": "/data", "out": "file.iso", "continue": "true"}
+	a.editAndResume("old", []string{"https://example.com/file.iso"}, opts)
+
+	mu.Lock()
+	got := addOpts
+	mu.Unlock()
+	if got["continue"] != "false" || got["auto-file-renaming"] != "true" {
+		t.Fatalf("add options = %v, want a copy of the finished file", got)
+	}
+	select {
+	case <-removed:
+		t.Fatal("editing a finished task removed the old result")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if entries := a.hist.Entries(); len(entries) != 1 || entries[0].GID != "old" {
+		t.Fatalf("history = %+v, want the finished task kept", entries)
 	}
 }
