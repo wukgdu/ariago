@@ -76,6 +76,11 @@ func (a *App) addDialog(c *ui.Context) {
 						ui.NumberInput(c, &split, 1, 64, 1).Width(90).Height(34)
 						a.add.Split = int(split)
 					})
+					ui.Field(c, "每服务器连接数", func() {
+						conn := float64(a.add.MaxConn)
+						ui.NumberInput(c, &conn, 1, 16, 1).Width(100).Height(34)
+						a.add.MaxConn = int(conn)
+					})
 					ui.Field(c, "限速（可选）", func() {
 						ui.TextInput(c, &a.add.Speed).Width(110).Height(34).FontSize(12).Placeholder("如 5M")
 					})

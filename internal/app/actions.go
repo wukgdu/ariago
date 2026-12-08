@@ -21,6 +21,7 @@ type AddForm struct {
 	Dir         string
 	Out         string
 	Split       int
+	MaxConn     int
 	MinSplit    string
 	Speed       string
 	Mirror      bool
@@ -43,6 +44,7 @@ func (a *App) newAddForm() AddForm {
 	return AddForm{
 		Dir:         a.addDirDefault(),
 		Split:       a.cfg.Split,
+		MaxConn:     a.cfg.MaxConnPerSrv,
 		MinSplit:    a.cfg.MinSplitSize,
 		StartPaused: a.cfg.StartPaused,
 	}
@@ -161,6 +163,9 @@ func (a *App) editAddForm(t *Task, opts map[string]string) AddForm {
 	}
 	if n, err := strconv.Atoi(opts["split"]); err == nil && n > 0 {
 		f.Split = n
+	}
+	if n, err := strconv.Atoi(opts["max-connection-per-server"]); err == nil && n > 0 {
+		f.MaxConn = n
 	}
 	if n, err := strconv.ParseInt(opts["min-split-size"], 10, 64); err == nil && n > 0 {
 		f.MinSplit = sizeValue(n)
@@ -416,10 +421,15 @@ func (a *App) addOptions(f AddForm, single bool) map[string]any {
 	if n, err := ParseSize(f.MinSplit); err == nil && n >= MinSplitMin && n <= MinSplitMax {
 		minSplit = n
 	}
+	maxConn := f.MaxConn
+	if maxConn <= 0 {
+		maxConn = a.cfg.MaxConnPerSrv
+	}
+	maxConn = max(1, min(maxConn, 16))
 	opts := map[string]any{
 		"dir":                              f.Dir,
 		"split":                            strconv.Itoa(max(1, min(f.Split, 64))),
-		"max-connection-per-server":        strconv.Itoa(max(1, min(f.Split, a.cfg.MaxConnPerSrv, 16))),
+		"max-connection-per-server":        strconv.Itoa(maxConn),
 		"min-split-size":                   strconv.FormatInt(minSplit, 10),
 		"continue":                         "true",
 		"auto-file-renaming":               "true",

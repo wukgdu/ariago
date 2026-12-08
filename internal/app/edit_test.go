@@ -22,30 +22,31 @@ func TestEditAddForm(t *testing.T) {
 		Sources: []string{"https://a.example/file.iso", "https://b.example/file.iso"},
 	}
 	opts := map[string]string{
-		"dir":                "/other",
-		"out":                "custom.bin",
-		"split":              "8",
-		"min-split-size":     "4194304",
-		"max-download-limit": "5242880",
-		"referer":            "https://ref.example/",
-		"user-agent":         "UA",
-		"header":             "X-Test: 1\nCookie: a=b\n",
-		"all-proxy":          "http://127.0.0.1:7890/",
-		"all-proxy-user":     "pu",
-		"all-proxy-passwd":   "pp",
-		"http-user":          "hu",
-		"http-passwd":        "hp",
-		"ftp-user":           "fu",
-		"ftp-passwd":         "fp",
-		"pause":              "true",
+		"dir":                       "/other",
+		"out":                       "custom.bin",
+		"split":                     "8",
+		"max-connection-per-server": "6",
+		"min-split-size":            "4194304",
+		"max-download-limit":        "5242880",
+		"referer":                   "https://ref.example/",
+		"user-agent":                "UA",
+		"header":                    "X-Test: 1\nCookie: a=b\n",
+		"all-proxy":                 "http://127.0.0.1:7890/",
+		"all-proxy-user":            "pu",
+		"all-proxy-passwd":          "pp",
+		"http-user":                 "hu",
+		"http-passwd":               "hp",
+		"ftp-user":                  "fu",
+		"ftp-passwd":                "fp",
+		"pause":                     "true",
 	}
 
 	f := a.editAddForm(task, opts)
 	if f.URLs != "https://a.example/file.iso\nhttps://b.example/file.iso" || !f.Mirror {
 		t.Errorf("URLs = %q mirror = %v", f.URLs, f.Mirror)
 	}
-	if f.Dir != "/other" || f.Out != "custom.bin" || f.Split != 8 {
-		t.Errorf("dir/out/split = %q/%q/%d", f.Dir, f.Out, f.Split)
+	if f.Dir != "/other" || f.Out != "custom.bin" || f.Split != 8 || f.MaxConn != 6 {
+		t.Errorf("dir/out/split/maxconn = %q/%q/%d/%d", f.Dir, f.Out, f.Split, f.MaxConn)
 	}
 	if f.MinSplit != "4M" || f.Speed != "5M" {
 		t.Errorf("min split/speed = %q/%q", f.MinSplit, f.Speed)

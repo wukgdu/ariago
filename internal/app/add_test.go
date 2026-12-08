@@ -200,4 +200,9 @@ func TestAddOptionsRespectsPerServerSetting(t *testing.T) {
 	if got := a.addOptions(f, true)["max-connection-per-server"]; got != "4" {
 		t.Fatalf("max-connection-per-server = %v, want the configured 4", got)
 	}
+
+	f.MaxConn = 8
+	if got := a.addOptions(f, true)["max-connection-per-server"]; got != "8" {
+		t.Fatalf("max-connection-per-server = %v, want the task's 8", got)
+	}
 }
