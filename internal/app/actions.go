@@ -586,6 +586,7 @@ func (a *App) RetrySelected() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		added := 0
+		completed := 0
 		first := ""
 		for _, t := range tasks {
 			if len(t.Sources) == 0 {
@@ -607,12 +608,18 @@ func (a *App) RetrySelected() {
 				a.toastf("重试失败：%v", err)
 				return
 			}
-			// The old stopped entry would otherwise stay next to the new
-			// one, as aria2 keeps its result until it is removed.
-			a.hist.Remove(t.GID)
-			_ = c.RemoveDownloadResult(ctx, t.GID)
+			// A failed task is replaced by its retry, so the list keeps
+			// one entry. A finished task stays: its copy is an extra
+			// download, not a replacement.
+			if t.Status == "error" {
+				a.hist.Remove(t.GID)
+				_ = c.RemoveDownloadResult(ctx, t.GID)
+			}
 			if added == 0 {
 				first = gid
+			}
+			if t.Status == "complete" {
+				completed++
 			}
 			added++
 		}
@@ -621,7 +628,11 @@ func (a *App) RetrySelected() {
 			return
 		}
 		a.uiUpdate(func() { a.reveal = first })
-		a.toastf("已重新排队 %d 个任务", added)
+		if completed > 0 {
+			a.toastf("已重新排队 %d 个任务，完成任务的旧任务和文件保留", added)
+		} else {
+			a.toastf("已重新排队 %d 个任务", added)
+		}
 		a.RefreshNow()
 	}()
 }
@@ -643,9 +654,15 @@ func retryOptions(cfg Config, t *Task) map[string]any {
 	}
 	// A failed single-file task keeps its name, so aria2 picks up the
 	// .aria2 control file and resumes rather than writing a second file.
-	if t.Status == "error" && len(t.Files) <= 1 && t.Name != "" {
+	// A finished one keeps its name too, but starts over as a copy
+	// (name.1, name.2, ...) instead of seeing the old file as complete.
+	if len(t.Files) <= 1 && t.Name != "" {
 		opts["out"] = t.Name
+	}
+	if t.Status == "error" {
 		opts["auto-file-renaming"] = "false"
+	} else if t.Status == "complete" {
+		opts["continue"] = "false"
 	}
 	return opts
 }

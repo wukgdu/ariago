@@ -30,8 +30,8 @@ func TestRetryOptions(t *testing.T) {
 	}
 
 	done := &Task{Status: "complete", Name: "file.iso", Files: []aria2.File{{Path: "/data/file.iso"}}}
-	if opts := retryOptions(cfg, done); opts["out"] != nil || opts["auto-file-renaming"] != "true" {
-		t.Errorf("finished task should not reuse the name: %v", opts)
+	if opts := retryOptions(cfg, done); opts["out"] != "file.iso" || opts["auto-file-renaming"] != "true" || opts["continue"] != "false" {
+		t.Errorf("finished task should download a copy of its file: %v", opts)
 	}
 
 	multi := &Task{Status: "error", Name: "set", Files: []aria2.File{{Path: "/a"}, {Path: "/b"}}}
@@ -166,5 +166,77 @@ func TestRetryReplacesOldEntry(t *testing.T) {
 	}
 
 	// Let the refresh the retry asked for finish before the server closes.
+	time.Sleep(100 * time.Millisecond)
+}
+
+// TestRetryKeepsCompletedTask checks that re-downloading a finished task
+// adds a copy without removing the old task or its history.
+func TestRetryKeepsCompletedTask(t *testing.T) {
+	added := make(chan string, 1)
+	removed := make(chan string, 1)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var one struct {
+			Method string            `json:"method"`
+			Params []json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(body, &one); err == nil && one.Method != "" {
+			switch one.Method {
+			case "aria2.getOption":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"all-proxy":"http://127.0.0.1:7890/"}}`))
+			case "aria2.addUri":
+				added <- "new-gid"
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"new-gid"}`))
+			case "aria2.removeDownloadResult":
+				removed <- "called"
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			default:
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"jsonrpc":"2.0","id":"active","result":[]},
+			{"jsonrpc":"2.0","id":"waiting","result":[]},
+			{"jsonrpc":"2.0","id":"stopped","result":[]}
+		]`))
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, _ := strconv.Atoi(u.Port())
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.setRPC(nil, aria2.NewClient("127.0.0.1", port, "secret"), "1.37.0")
+	task := &Task{
+		GID: "old", Name: "file.iso", Status: "complete", Dir: "/data",
+		Sources: []string{"https://example.com/file.iso"},
+		Files:   []aria2.File{{Path: "/data/file.iso"}},
+	}
+	a.tasks = append(a.tasks, task)
+	a.byGID[task.GID] = task
+	a.selected = task.GID
+	a.hist.Record(HistoryEntry{GID: "old", Name: "file.iso", Status: "complete"})
+
+	a.RetrySelected()
+
+	select {
+	case <-added:
+	case <-time.After(3 * time.Second):
+		t.Fatal("completed task was not re-added")
+	}
+	select {
+	case <-removed:
+		t.Fatal("re-downloading a completed task removed the old one")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if entries := a.hist.Entries(); len(entries) != 1 || entries[0].GID != "old" {
+		t.Fatalf("history = %+v, want the completed task kept", entries)
+	}
+
 	time.Sleep(100 * time.Millisecond)
 }

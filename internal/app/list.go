@@ -31,7 +31,11 @@ func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
 				a.ResumeSelected()
 			}
 		case "error", "complete":
-			if m.Item("重新下载").Chosen() {
+			label := "重新下载"
+			if t.Status == "complete" {
+				label = "重新下载（保留原任务）"
+			}
+			if m.Item(label).Chosen() {
 				a.RetrySelected()
 			}
 		}
