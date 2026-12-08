@@ -191,7 +191,7 @@ func (a *App) addOptions(f AddForm, single bool) map[string]any {
 	opts := map[string]any{
 		"dir":                              f.Dir,
 		"split":                            strconv.Itoa(max(1, min(f.Split, 64))),
-		"max-connection-per-server":        strconv.Itoa(max(1, min(f.Split, 16))),
+		"max-connection-per-server":        strconv.Itoa(max(1, min(f.Split, a.cfg.MaxConnPerSrv, 16))),
 		"min-split-size":                   strconv.FormatInt(minSplit, 10),
 		"continue":                         "true",
 		"auto-file-renaming":               "true",

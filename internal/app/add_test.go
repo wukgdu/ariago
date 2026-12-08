@@ -190,3 +190,14 @@ func TestAddOptionsAuth(t *testing.T) {
 		}
 	}
 }
+
+func TestAddOptionsRespectsPerServerSetting(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	cfg.MaxConnPerSrv = 4
+	a := New(cfg, "")
+	f := a.newAddForm()
+	f.Split = 16
+	if got := a.addOptions(f, true)["max-connection-per-server"]; got != "4" {
+		t.Fatalf("max-connection-per-server = %v, want the configured 4", got)
+	}
+}
