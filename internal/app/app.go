@@ -531,6 +531,11 @@ func taskFromStatus(s aria2.Status) *Task {
 		Bitfield:    s.Bitfield,
 		NumPieces:   s.PieceCount(),
 	}
+	// aria2's speeds are a short window and outlive a stopped download;
+	// a task that is not running has no live rate.
+	if t.Status != "active" {
+		t.DownSpeed, t.UpSpeed, t.Connections = 0, 0, 0
+	}
 	return t
 }
 
@@ -629,6 +634,10 @@ func (a *App) apply(snap Snapshot) {
 		prev := a.seen[t.GID]
 		if t.Status == "active" {
 			a.pushSpeed(t.GID, t.DownSpeed)
+		} else if prev == "active" {
+			// End the chart at zero when a download stops, rather than at
+			// its last smoothed rate.
+			a.pushSpeed(t.GID, 0)
 		}
 		if (t.Status == "complete" || t.Status == "error") && !a.recorded[t.GID] && !t.History {
 			a.hist.Record(HistoryEntry{
