@@ -246,8 +246,13 @@ func (a *App) settingsDialog(c *ui.Context) {
 				} else {
 					ui.Spacer(c)
 				}
-				ui.Button(c, "取消").Height(34).OnClick(a.CloseSettings)
-				ui.PrimaryButton(c, "保存").Height(34).PaddingX(18).OnClick(a.SaveSettings)
+				if a.settingsBusy {
+					ui.Button(c, "取消").Height(34).Disabled(true)
+					ui.PrimaryButton(c, "应用中…").Height(34).PaddingX(18).Disabled(true)
+				} else {
+					ui.Button(c, "取消").Height(34).OnClick(a.CloseSettings)
+					ui.PrimaryButton(c, "保存").Height(34).PaddingX(18).OnClick(a.SaveSettings)
+				}
 			})
 		})
 	})

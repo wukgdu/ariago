@@ -265,6 +265,7 @@ type App struct {
 	settings     Config
 	settingsMsg  string
 	settingsErr  bool
+	settingsBusy bool
 
 	confirmOpen        bool
 	confirmTitle       string

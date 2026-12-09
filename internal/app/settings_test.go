@@ -113,3 +113,20 @@ func TestTrayHintOnce(t *testing.T) {
 		t.Fatal("trayHintShown was not saved")
 	}
 }
+
+func TestSettingsApplyingState(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.settingsOpen = true
+	a.settingsTab = "general"
+	a.settingsBusy = true
+	a.settingsMsg = "正在应用设置…"
+
+	tt := ui.NewTester(a.View, 1280, 800)
+	if !tt.HasText("正在应用设置…") {
+		t.Fatal("the dialog does not say it is applying the settings")
+	}
+	if !tt.HasText("应用中…") {
+		t.Fatal("the save button does not show the applying state")
+	}
+}

@@ -1158,6 +1158,9 @@ func (a *App) CloseSettings() { a.settingsOpen = false }
 
 // SaveSettings validates and applies the settings.
 func (a *App) SaveSettings() {
+	if a.settingsBusy {
+		return
+	}
 	c := a.settings
 	// A pasted secret often carries a trailing newline from the copy.
 	c.Secret = strings.TrimSpace(c.Secret)
@@ -1176,33 +1179,43 @@ func (a *App) SaveSettings() {
 	a.applyThemeSource()
 	_ = mygo.App.SetOpenAtLogin(c.AutoStart)
 
-	applied := false
-	if needRestart {
-		// The daemon starts again with this configuration, so the running
-		// one need not take it.
-	} else if cl := a.rpc(); cl != nil {
-		opts := c.GlobalOptions()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := cl.ChangeGlobalOption(ctx, opts)
-		cancel()
-		if err != nil {
-			a.settingsErr = true
-			a.settingsMsg = "设置已保存，但应用到 aria2 失败：" + err.Error()
+	// Keep the dialog open and say what is happening; the settings only
+	// count once aria2 took them.
+	if !needRestart {
+		if cl := a.rpc(); cl != nil {
+			a.settingsBusy = true
+			a.settingsErr = false
+			a.settingsMsg = "正在应用设置…"
+			opts := c.GlobalOptions()
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				err := cl.ChangeGlobalOption(ctx, opts)
+				a.uiUpdate(func() {
+					a.settingsBusy = false
+					if err != nil {
+						a.settingsErr = true
+						a.settingsMsg = "设置已保存，但应用到 aria2 失败：" + err.Error()
+						a.toastf("设置已保存，但应用失败：%v", err)
+						return
+					}
+					a.settingsOpen = false
+					a.settingsErr = false
+					a.settingsMsg = ""
+					a.toastf("设置已保存并已生效")
+				})
+			}()
 			return
 		}
-		applied = true
 	}
 
 	a.settingsOpen = false
 	a.settingsErr = false
 	a.settingsMsg = ""
-	switch {
-	case needRestart:
+	if needRestart {
 		a.RestartConnection()
 		a.toastf("设置已保存，正在重新连接 aria2")
-	case applied:
-		a.toastf("设置已保存并已生效")
-	default:
+	} else {
 		a.toastf("设置已保存，连接 aria2 后生效")
 	}
 }
