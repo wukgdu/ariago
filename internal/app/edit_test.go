@@ -380,3 +380,29 @@ func TestEditAfterCompletionKeepsTask(t *testing.T) {
 		t.Fatalf("history = %+v, want the finished task kept", entries)
 	}
 }
+
+func TestRecordEditRecovery(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	urls := []string{"https://example.com/file.iso"}
+	st := aria2.Status{
+		GID: "old", Dir: "/data", TotalLength: "100", CompletedLength: "50",
+		Files: []aria2.File{{
+			Path: "/data/file.iso", Length: "100", CompletedLength: "50",
+			URIs: []aria2.URI{{URI: "https://example.com/file.iso"}},
+		}},
+	}
+	a.recordEditRecovery("old", st, urls)
+
+	entries := a.hist.Entries()
+	if len(entries) != 1 {
+		t.Fatalf("history has %d entries, want the recovery record", len(entries))
+	}
+	e := entries[0]
+	if e.GID != "old" || e.Status != "error" || len(e.URIs) != 1 || e.URIs[0] != urls[0] {
+		t.Fatalf("recovery entry = %+v", e)
+	}
+	if e.ErrorMessage == "" {
+		t.Fatal("recovery entry has no explanation")
+	}
+}

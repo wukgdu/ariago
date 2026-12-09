@@ -278,7 +278,11 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		oldStatus = st.Status
 		switch st.Status {
 		case "active", "waiting", "paused":
+			// Keep the link in history while the task is stopped, so a
+			// crash before it is added again leaves something to retry.
+			a.recordEditRecovery(gid, oldInfo, urls)
 			if err := c.Remove(ctx, gid); err != nil {
+				a.hist.Remove(gid)
 				a.toastf("停止旧任务失败：%v", err)
 				return
 			}
@@ -318,6 +322,7 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 				a.RefreshNow()
 			} else {
 				_ = c.RemoveDownloadResult(ctx, gid)
+				a.hist.Remove(gid)
 				a.uiUpdate(func() { a.reveal = restoredGID })
 				a.toastf("修改失败：%v；已恢复原任务", err)
 				a.RefreshNow()
@@ -358,6 +363,24 @@ func restoreOptions(cfg Config, old map[string]string, status string) map[string
 		restored["pause"] = boolString(status == "paused")
 	}
 	return restored
+}
+
+// recordEditRecovery keeps a task's link in history while its edit stops
+// it, so a crash before the new request leaves something to retry.
+func (a *App) recordEditRecovery(gid string, st aria2.Status, urls []string) {
+	a.hist.Record(HistoryEntry{
+		GID:          gid,
+		Name:         st.Name(),
+		Dir:          st.Dir,
+		URIs:         urls,
+		Total:        st.Total(),
+		NumPieces:    st.PieceCount(),
+		Bitfield:     st.Bitfield,
+		Status:       "error",
+		ErrorMessage: "修改下载参数时任务被中断，可重试恢复",
+		AddedAt:      time.Now(),
+		FinishedAt:   time.Now(),
+	})
 }
 
 // rememberLostTask records a task whose edit and rollback both failed, so
