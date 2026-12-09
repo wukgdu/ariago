@@ -250,11 +250,21 @@ func (c *Client) TellStatus(ctx context.Context, gid string) (Status, error) {
 
 // AddURI adds one download with one or more mirror URLs.
 func (c *Client) AddURI(ctx context.Context, uris []string, opts map[string]any) (string, error) {
+	return c.AddURIAt(ctx, uris, opts, -1)
+}
+
+// AddURIAt adds one download, at position in the waiting queue when
+// position is zero or more; -1 appends it.
+func (c *Client) AddURIAt(ctx context.Context, uris []string, opts map[string]any, position int) (string, error) {
 	var gid string
 	if opts == nil {
 		opts = map[string]any{}
 	}
-	err := c.Call(ctx, "aria2.addUri", []any{uris, opts}, &gid)
+	params := []any{uris, opts}
+	if position >= 0 {
+		params = append(params, position)
+	}
+	err := c.Call(ctx, "aria2.addUri", params, &gid)
 	return gid, err
 }
 

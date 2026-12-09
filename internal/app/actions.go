@@ -273,9 +273,20 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 	oldStatus := ""
 	var oldInfo aria2.Status
 	removed := false
+	position := -1
 	if statErr == nil {
 		oldInfo = st
 		oldStatus = st.Status
+		if oldStatus == "waiting" || oldStatus == "paused" {
+			if waiting, err := c.TellWaiting(ctx, 0, 1000); err == nil {
+				for i, s := range waiting {
+					if s.GID == gid {
+						position = i
+						break
+					}
+				}
+			}
+		}
 		switch st.Status {
 		case "active", "waiting", "paused":
 			// Keep the link in history while the task is stopped, so a
@@ -307,14 +318,14 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		opts["auto-file-renaming"] = "true"
 	}
 
-	newGID, err := c.AddURI(ctx, urls, opts)
+	newGID, err := c.AddURIAt(ctx, urls, opts, position)
 	if err != nil {
 		if removed {
 			// The old task is gone but its files remain: add it back with
 			// what aria2 still knew about it, so a failed edit does not
 			// leave the user without the download.
 			restore := restoreOptions(a.configCopy(), oldOpts, oldStatus)
-			if restoredGID, rerr := c.AddURI(ctx, urls, restore); rerr != nil {
+			if restoredGID, rerr := c.AddURIAt(ctx, urls, restore, position); rerr != nil {
 				if statErr == nil {
 					a.rememberLostTask(oldInfo, urls, err, rerr)
 				}

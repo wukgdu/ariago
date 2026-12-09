@@ -406,3 +406,65 @@ func TestRecordEditRecovery(t *testing.T) {
 		t.Fatal("recovery entry has no explanation")
 	}
 }
+
+func TestEditKeepsQueuePosition(t *testing.T) {
+	var mu sync.Mutex
+	var position json.RawMessage
+	removed := false
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var one struct {
+			Method string            `json:"method"`
+			Params []json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(body, &one); err == nil && one.Method != "" {
+			mu.Lock()
+			defer mu.Unlock()
+			switch one.Method {
+			case "aria2.tellStatus":
+				status := "paused"
+				if removed {
+					status = "removed"
+				}
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"status":"` + status + `"}}`))
+			case "aria2.tellWaiting":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":[
+					{"gid":"a","status":"waiting"},{"gid":"b","status":"waiting"},{"gid":"old","status":"paused"}
+				]}`))
+			case "aria2.remove":
+				removed = true
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"old"}`))
+			case "aria2.addUri":
+				if len(one.Params) > 3 {
+					position = json.RawMessage(one.Params[3])
+				}
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"new-gid"}`))
+			default:
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"jsonrpc":"2.0","id":"active","result":[]},
+			{"jsonrpc":"2.0","id":"waiting","result":[]},
+			{"jsonrpc":"2.0","id":"stopped","result":[]}
+		]`))
+	}))
+	defer srv.Close()
+
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.setRPC(nil, aria2.NewClient("127.0.0.1", port, "secret"), "1.37.0")
+
+	opts := map[string]any{"dir": "/data", "out": "file.iso", "continue": "true"}
+	a.editAndResume("old", []string{"https://example.com/file.iso"}, opts)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if string(position) != "2" {
+		t.Fatalf("position = %s, want the old waiting index 2", position)
+	}
+}

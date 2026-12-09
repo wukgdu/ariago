@@ -242,3 +242,25 @@ func TestNewClientTrimsSecret(t *testing.T) {
 		t.Fatalf("params = %#v, want the trimmed token", params)
 	}
 }
+
+func TestAddURIAtPosition(t *testing.T) {
+	var params []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params []any `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		params = req.Params
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"gid"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("127.0.0.1", 6800, "s")
+	c.endpoint = srv.URL + "/jsonrpc"
+	if _, err := c.AddURIAt(context.Background(), []string{"https://example.com/a"}, nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	if len(params) != 4 || params[3] != float64(2) {
+		t.Fatalf("params = %#v, want a position after the options", params)
+	}
+}
