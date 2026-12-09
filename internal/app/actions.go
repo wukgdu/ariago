@@ -511,12 +511,6 @@ func (a *App) addURLs(urls []string, mirror bool, opts map[string]any, skipped i
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	dir, _ := opts["dir"].(string)
-	out, _ := opts["out"].(string)
-	if err := checkDownloadSpace(ctx, dir, urls[0], out); err != nil {
-		a.toastf("%v", err)
-		return
-	}
 	added := 0
 	if mirror {
 		gid, err := c.AddURI(ctx, urls, opts)
