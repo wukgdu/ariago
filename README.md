@@ -35,6 +35,42 @@
   使用系统条目
 - 历史记录跨重启保留
 
+## 支持平台
+
+| 平台 | 架构 | 状态 |
+|---|---|---|
+| Linux | amd64 / arm64 | 正式支持；主要开发和测试平台 |
+| Windows | amd64 / arm64 | 提供安装包和便携版，建议安装后自行验证 |
+| macOS | arm64 / amd64 | 实验性；未签名，不推荐普通用户安装 |
+
+## 安装
+
+AriaGo 只是一个管理界面，实际的下载由本机已安装的
+[aria2](https://github.com/aria2/aria2)（`aria2c`）完成，所以每个平台都需要先安装它。
+
+### Linux
+
+从 Release 下载：
+
+- Debian / Ubuntu：安装 `.deb`；
+- Fedora 等：安装 `.rpm`；
+- 其他发行版：解压 `.tar.gz`，运行其中的 `install.sh`，安装到 `~/.local`。
+
+需要 aria2c（用发行版的包管理器安装即可，例如 apt / dnf / pacman）、GTK 3 运行库；
+托盘还需要 `libayatana-appindicator3`。
+
+### Windows
+
+- 安装版：`ariago-setup-<版本>-<架构>.exe`；
+- 便携版：`ariago-<版本>-windows-<架构>.exe`；
+- 安装 aria2，确保 `aria2c.exe` 在 `PATH` 中，或在“设置 → 连接”里填写绝对路径。
+
+### macOS
+
+- 提供 `arm64` 和 `amd64` 两个 DMG；
+- 用 Homebrew 安装 aria2：`brew install aria2`；
+- **构建包使用 ad-hoc 签名，没有经过 Apple Developer ID 签名或公证，系统可能阻止打开；仅建议自行构建和测试使用。**
+
 ## 关于文件大小
 
 `文件预分配 = 不预分配` 不会预先占用磁盘空间，但多连接下载需要随机写入，
@@ -56,11 +92,11 @@ aria2 仍会把文件截断到最终长度，所以 `ls -l` 会显示完整大�
 - 跨机器远程 RPC（只连接本机 `127.0.0.1`）
 - 账号和登录
 
-## 环境
+## 开发环境
 
 - Go 1.27 或更高
-- [aria2](https://github.com/aria2/aria2)（`aria2c` 在 `PATH` 中，或在设置里填写路径；官网：https://aria2.github.io/）
-- Linux 需要 GTK 3 运行库；托盘需要 `libayatana-appindicator3`
+- Linux 构建和运行需要 GTK 3 运行库，托盘还需要 `libayatana-appindicator3`
+- aria2 的安装见“安装”一节
 
 ## 开发与运行
 
@@ -96,8 +132,6 @@ mygo build
 Linux 上会生成可执行文件、`.deb`、`.rpm` 和带 `install.sh` 的归档，位于
 `build/`。`mygo build -platform darwin/universal,windows/amd64,linux/amd64`
 可以交叉编译。
-
-macOS 构建包使用 ad-hoc 签名，没有经过 Apple Developer ID 签名和公证。
 
 ## 数据与配置
 
