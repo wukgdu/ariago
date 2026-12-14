@@ -36,7 +36,7 @@ func TestDetailShowsErrorCode(t *testing.T) {
 	}
 	a.tasks = append(a.tasks, task)
 	a.byGID[task.GID] = task
-	a.selected = task.GID
+	a.selected.Set(task.GID)
 
 	tt := ui.NewTester(a.View, 1280, 800)
 	for _, want := range []string{"错误码 9", "磁盘空间不足", "No space left on device"} {

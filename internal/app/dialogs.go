@@ -2,392 +2,447 @@ package app
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) addDialog(c *ui.Context) {
-	if !a.addOpen {
-		return
-	}
-	p := a.palette()
-	editing := a.editGID != ""
-	title, submit := "新建下载", "开始下载"
-	if editing {
-		title, submit = "修改下载设置", "保存并续传"
-	}
-	ui.Modal(c, &a.addOpen, func() {
-		ui.Column(c).Width(660).Padding(22).Gap(12).Background(p.Card).Radius(14).Border(1, p.Border).
-			Shadow(0, 12, 30, 0, p.Shadow).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, title).FontSize(17).Bold().TextColor(p.Text)
-				ui.Spacer(c)
-				ui.Button(c, "✕").Width(30).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
-					TextColor(p.Muted).OnClick(a.CloseAdd)
-			})
+var (
+	fileAllocLabels = []string{"不预分配", "预分配", "截断", "快速分配"}
+	fileAllocValues = []string{"none", "prealloc", "trunc", "falloc"}
+	modeLabels      = []string{"自动（推荐）", "始终由 AriaGo 启动", "仅连接已有 aria2"}
+	modeValues      = []string{ModeAuto, ModeManaged, ModeAttach}
+	themeLabels     = []string{"跟随系统", "浅色", "深色"}
+	themeValues     = []string{ThemeSystem, ThemeLight, ThemeDark}
+)
 
-			ui.Scroll(c).MaxHeight(500).Shrink(0).Scrollbars(false).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, "下载链接").FontSize(12).Bold().TextColor(p.Text)
-					ui.Text(c, "每行一个").FontSize(10.5).TextColor(p.Faint)
-					ui.Spacer(c)
-					if !editing {
-						ui.Button(c, "粘贴").Height(26).OnClick(a.PasteClipboard)
-						ui.Button(c, "导入 Metalink…").Height(26).OnClick(a.ImportMetalink)
-					}
+func (a *App) addDialog() {
+	ui.Dialog(a.addOpen, func(panel ui.Element) {
+		p := a.palette()
+		editing := a.editGID != ""
+		title, submit := "新建下载", "开始下载"
+		if editing {
+			title, submit = "修改下载设置", "保存并续传"
+		}
+		panel.Style(s.Width(660), s.MaxWidth(660), s.Padding(22), s.Gap(12), s.Background(p.Card), s.Radius(14), s.BorderWidth(1), s.BorderColor(p.Border), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 30, Spread: 0, Color: p.Shadow})).
+			Children(func() {
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
+					ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(p.Text))
+					ui.Spacer()
+					ui.Button("✕").Style(s.Width(30), s.Height(28), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent), s.TextColor(p.Muted)).OnClick(a.CloseAdd)
 				})
-				links := ui.TextArea(c, &a.add.URLs).Height(108).
-					Placeholder("https://example.com/file.zip\nhttps://example.com/another.iso").
-					FontSize(12.5).Border(1, p.Border).Radius(10).AutoFocus()
-				if editing {
-					links.ReadOnly(true)
-				}
-				if editing {
-					ui.Text(c, "保存后会停止当前任务，并用原文件继续下载；链接不可修改。").
-						FontSize(10.5).TextColor(p.Faint)
-				} else {
-					ui.Text(c, "支持 HTTP / HTTPS / FTP / SFTP。当前版本不支持 BT、Magnet 和 .torrent。").
-						FontSize(10.5).TextColor(p.Faint)
-				}
 
-				ui.Field(c, "保存到", func() {
-					ui.Row(c).Gap(8).Children(func() {
-						ui.TextInput(c, &a.add.Dir).Grow(1).Height(34).FontSize(12)
-						if dirs := a.addDirChoices(); len(dirs) > 1 {
-							ui.PopoverMenuButton(c, "最近", func(m *ui.Menu) {
-								for _, d := range dirs {
-									dir := d
-									if m.Item(ShortPath(dir)).Chosen() {
-										a.add.Dir = dir
-									}
-								}
-							}).Height(34)
+				ui.ScrollView().Style(s.MaxHeight(500), s.NoShrink(true)).Scrollbars(false).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text("下载链接").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(p.Text))
+						ui.Text("每行一个").Style(s.FontSize(10.5), s.TextColor(p.Faint))
+						ui.Spacer()
+						if !editing {
+							ui.Button("粘贴").Style(s.Height(26)).OnClick(a.PasteClipboard)
+							ui.Button("导入 Metalink…").Style(s.Height(26)).OnClick(a.ImportMetalink)
 						}
-						ui.Button(c, "选择…").Height(34).OnClick(a.ChooseAddDir)
 					})
-				})
-
-				ui.Row(c).Gap(12).Children(func() {
-					ui.Field(c, "文件名（可选）", func() {
-						ui.TextInput(c, &a.add.Out).Grow(1).Height(34).FontSize(12).
-							Placeholder("留空则按服务器返回的文件名")
-					}).Grow(1)
-					ui.Field(c, "连接数", func() {
-						split := float64(a.add.Split)
-						ui.NumberInput(c, &split, 1, 64, 1).Width(90).Height(34)
-						a.add.Split = int(split)
-					})
-					ui.Field(c, "每服务器连接数", func() {
-						conn := float64(a.add.MaxConn)
-						ui.NumberInput(c, &conn, 1, 16, 1).Width(100).Height(34)
-						a.add.MaxConn = int(conn)
-					})
-					ui.Field(c, "限速（可选）", func() {
-						ui.TextInput(c, &a.add.Speed).Width(110).Height(34).FontSize(12).Placeholder("如 5M")
-					})
-				})
-
-				ui.Field(c, "分段大小", func() {
-					ui.Column(c).Gap(4).Children(func() {
-						a.minSplitField(c, &a.add.MinSplit)
-						ui.Text(c, "越小越能把剩余部分再切开，连接更持久；范围 1M–1024M。").
-							FontSize(10.5).TextColor(p.Faint)
-					})
-				})
-
-				ui.Row(c).Gap(18).Children(func() {
-					if !editing {
-						ui.Checkbox(c, &a.add.Mirror, "多行合并为同一任务的镜像")
+					links := ui.TextArea(a.addS.URLs).
+						Placeholder("https://example.com/file.zip\nhttps://example.com/another.iso").
+						Lines(1, 5).
+						Style(s.Height(108), s.FontSize(12.5), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10)).
+						AutoFocus().
+						OnChange(func() { a.add.URLs = a.addS.URLs.Peek() })
+					if editing {
+						links.ReadOnly(true)
 					}
-					ui.Checkbox(c, &a.add.StartPaused, "添加后暂停")
+					if editing {
+						ui.Text("保存后会停止当前任务，并用原文件继续下载；链接不可修改。").
+							Style(s.FontSize(10.5), s.TextColor(p.Faint))
+					} else {
+						ui.Text("支持 HTTP / HTTPS / FTP / SFTP。当前版本不支持 BT、Magnet 和 .torrent。").
+							Style(s.FontSize(10.5), s.TextColor(p.Faint))
+					}
+
+					ui.Field("保存到", func() {
+						ui.Row().Style(s.Gap(8)).Children(func() {
+							ui.TextInput(a.addS.Dir).
+								Style(s.Grow(1), s.Height(34), s.FontSize(12)).
+								OnChange(func() { a.add.Dir = a.addS.Dir.Peek() })
+							if dirs := a.addDirChoices(); len(dirs) > 1 {
+								ui.PopoverMenuButton("最近", func(m *ui.Menu) {
+									for _, d := range dirs {
+										dir := d
+										m.Item(ShortPath(dir)).OnClick(func() {
+											a.add.Dir = dir
+											a.addS.Dir.Set(dir)
+										})
+									}
+								}).Style(s.Height(34))
+							}
+							ui.Button("选择…").Style(s.Height(34)).OnClick(a.ChooseAddDir)
+						})
+					})
+
+					ui.Row().Style(s.Gap(12)).Children(func() {
+						ui.Field("文件名（可选）", func() {
+							ui.TextInput(a.addS.Out).
+								Placeholder("留空则按服务器返回的文件名").
+								Style(s.Grow(1), s.Height(34), s.FontSize(12)).
+								OnChange(func() { a.add.Out = a.addS.Out.Peek() })
+
+						}).Style(s.Grow(1))
+						ui.Field("连接数", func() {
+							ui.NumberInput(a.addS.Split, 1, 64, 1).
+								Style(s.Width(90), s.Height(34)).
+								OnChange(func() { a.add.Split = int(a.addS.Split.Peek()) })
+						})
+						ui.Field("每服务器连接数", func() {
+							ui.NumberInput(a.addS.MaxConn, 1, 16, 1).
+								Style(s.Width(100), s.Height(34)).
+								OnChange(func() { a.add.MaxConn = int(a.addS.MaxConn.Peek()) })
+						})
+						ui.Field("限速（可选）", func() {
+							ui.TextInput(a.addS.Speed).
+								Placeholder("如 5M").
+								Style(s.Width(110), s.Height(34), s.FontSize(12)).
+								OnChange(func() { a.add.Speed = a.addS.Speed.Peek() })
+						})
+					})
+
+					ui.Field("分段大小", func() {
+						ui.Column().Style(s.Gap(4)).Children(func() {
+							a.minSplitField(a.addS.MinSplit, func(v string) { a.add.MinSplit = v })
+							ui.Text("越小越能把剩余部分再切开，连接更持久；范围 1M–1024M。").
+								Style(s.FontSize(10.5), s.TextColor(p.Faint))
+						})
+					})
+
+					ui.Row().Style(s.Gap(18)).Children(func() {
+						if !editing {
+							ui.Checkbox(a.addS.Mirror, "多行合并为同一任务的镜像").
+								OnChange(func() { a.add.Mirror = a.addS.Mirror.Peek() })
+						}
+						ui.Checkbox(a.addS.StartPaused, "添加后暂停").
+							OnChange(func() { a.add.StartPaused = a.addS.StartPaused.Peek() })
+					})
+
+					ui.Collapsible("高级选项", a.addS.Advanced, func() {
+						ui.Field("Referer", func() {
+							ui.TextInput(a.addS.Referer).
+								Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+								OnChange(func() { a.add.Referer = a.addS.Referer.Peek() })
+						})
+						ui.Field("Cookie", func() {
+							ui.TextInput(a.addS.Cookie).
+								Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+								OnChange(func() { a.add.Cookie = a.addS.Cookie.Peek() })
+						})
+						ui.Field("User-Agent", func() {
+							ui.TextInput(a.addS.UserAgent).
+								Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+								OnChange(func() { a.add.UserAgent = a.addS.UserAgent.Peek() })
+						})
+						ui.Row().Style(s.Gap(12)).Children(func() {
+							ui.Field("HTTP 用户名", func() {
+								ui.TextInput(a.addS.User).
+									Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+									OnChange(func() { a.add.User = a.addS.User.Peek() })
+							}).Style(s.Grow(1))
+							ui.Field("HTTP 密码", func() {
+								ui.TextInput(a.addS.Pass).Password(true).
+									Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+									OnChange(func() { a.add.Pass = a.addS.Pass.Peek() })
+							}).Style(s.Grow(1))
+						})
+						ui.Row().Style(s.Gap(12)).Children(func() {
+							ui.Field("FTP 用户名", func() {
+								ui.TextInput(a.addS.FTPUser).
+									Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+									OnChange(func() { a.add.FTPUser = a.addS.FTPUser.Peek() })
+							}).Style(s.Grow(1))
+							ui.Field("FTP 密码", func() {
+								ui.TextInput(a.addS.FTPPass).Password(true).
+									Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+									OnChange(func() { a.add.FTPPass = a.addS.FTPPass.Peek() })
+							}).Style(s.Grow(1))
+						})
+						ui.Field("代理", func() {
+							ui.TextInput(a.addS.Proxy).
+								Placeholder("如 http://127.0.0.1:7890").
+								Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+								OnChange(func() { a.add.Proxy = a.addS.Proxy.Peek() })
+
+						})
+						ui.Row().Style(s.Gap(12)).Children(func() {
+							ui.Field("代理用户名", func() {
+								ui.TextInput(a.addS.ProxyUser).
+									Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+									OnChange(func() { a.add.ProxyUser = a.addS.ProxyUser.Peek() })
+							}).Style(s.Grow(1))
+							ui.Field("代理密码", func() {
+								ui.TextInput(a.addS.ProxyPass).Password(true).
+									Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+									OnChange(func() { a.add.ProxyPass = a.addS.ProxyPass.Peek() })
+							}).Style(s.Grow(1))
+						})
+					})
+
+					ui.Show(func() bool { return a.addErr.Get() != "" }, func() {
+						ui.Text(a.addErr).Style(s.FontSize(11.5), s.TextColor(p.Danger))
+					})
 				})
 
-				ui.Collapsible(c, "高级选项", &a.add.Advanced, func() {
-					ui.Field(c, "Referer", func() {
-						ui.TextInput(c, &a.add.Referer).Grow(1).Height(32).FontSize(12)
-					})
-					ui.Field(c, "Cookie", func() {
-						ui.TextInput(c, &a.add.Cookie).Grow(1).Height(32).FontSize(12)
-					})
-					ui.Field(c, "User-Agent", func() {
-						ui.TextInput(c, &a.add.UserAgent).Grow(1).Height(32).FontSize(12)
-					})
-					ui.Row(c).Gap(12).Children(func() {
-						ui.Field(c, "HTTP 用户名", func() {
-							ui.TextInput(c, &a.add.User).Grow(1).Height(32).FontSize(12)
-						}).Grow(1)
-						ui.Field(c, "HTTP 密码", func() {
-							ui.TextInput(c, &a.add.Pass).Grow(1).Height(32).FontSize(12).Password()
-						}).Grow(1)
-					})
-					ui.Row(c).Gap(12).Children(func() {
-						ui.Field(c, "FTP 用户名", func() {
-							ui.TextInput(c, &a.add.FTPUser).Grow(1).Height(32).FontSize(12)
-						}).Grow(1)
-						ui.Field(c, "FTP 密码", func() {
-							ui.TextInput(c, &a.add.FTPPass).Grow(1).Height(32).FontSize(12).Password()
-						}).Grow(1)
-					})
-					ui.Field(c, "代理", func() {
-						ui.TextInput(c, &a.add.Proxy).Grow(1).Height(32).FontSize(12).
-							Placeholder("如 http://127.0.0.1:7890")
-					})
-					ui.Row(c).Gap(12).Children(func() {
-						ui.Field(c, "代理用户名", func() {
-							ui.TextInput(c, &a.add.ProxyUser).Grow(1).Height(32).FontSize(12)
-						}).Grow(1)
-						ui.Field(c, "代理密码", func() {
-							ui.TextInput(c, &a.add.ProxyPass).Grow(1).Height(32).FontSize(12).Password()
-						}).Grow(1)
-					})
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spacer()
+					ui.Button("取消").Style(s.Height(34)).OnClick(a.CloseAdd)
+					ui.PrimaryButton(submit).Style(s.Height(34), s.Padding(0, 18, 0, 18)).OnClick(a.SubmitAdd)
 				})
-
-				if a.add.Error != "" {
-					ui.Text(c, a.add.Error).FontSize(11.5).TextColor(p.Danger)
-				}
 			})
-
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Spacer(c)
-				ui.Button(c, "取消").Height(34).OnClick(a.CloseAdd)
-				ui.PrimaryButton(c, submit).Height(34).PaddingX(18).OnClick(a.SubmitAdd)
-			})
-		})
 	})
 }
 
-func (a *App) confirmDialog(c *ui.Context) {
-	if !a.confirmOpen {
-		return
-	}
-	p := a.palette()
-	ui.Modal(c, &a.confirmOpen, func() {
-		ui.Column(c).Width(430).Padding(22).Gap(12).Background(p.Card).Radius(14).Border(1, p.Border).
-			Shadow(0, 12, 30, 0, p.Shadow).Children(func() {
-			ui.Text(c, a.confirmTitle).FontSize(16).Bold().TextColor(p.Text)
-			ui.Text(c, a.confirmBody).FontSize(12).TextColor(p.Muted).Lines(1, 4)
-			if a.confirmShowFiles {
-				ui.Checkbox(c, &a.confirmRemoveFiles, "同时删除已下载的文件和 .aria2 控制文件")
-			}
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Spacer(c)
-				ui.Button(c, "取消").Height(34).OnClick(a.CloseConfirm)
-				if a.confirmDanger {
-					ui.Button(c, "确定").Height(34).TextColor(p.Danger).
-						Border(1, p.Danger.Alpha(0.4)).OnClick(a.ConfirmAction)
-				} else {
-					ui.PrimaryButton(c, "确定").Height(34).OnClick(a.ConfirmAction)
+func (a *App) confirmDialog() {
+	ui.Dialog(a.confirmOpen, func(panel ui.Element) {
+		p := a.palette()
+		panel.Style(s.Width(430), s.Padding(22), s.Gap(12), s.Background(p.Card), s.Radius(14), s.BorderWidth(1), s.BorderColor(p.Border), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 30, Spread: 0, Color: p.Shadow})).
+			Children(func() {
+				ui.Text(a.confirmTitle).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(p.Text))
+				ui.Text(a.confirmBody).Style(s.FontSize(12), s.TextColor(p.Muted), s.MaxLines(4))
+				if a.confirmShowFiles {
+					ui.Checkbox(a.confirmRemoveFiles, "同时删除已下载的文件和 .aria2 控制文件")
 				}
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spacer()
+					ui.Button("取消").Style(s.Height(34)).OnClick(a.CloseConfirm)
+					if a.confirmDanger {
+						ui.Button("确定").Style(s.Height(34), s.TextColor(p.Danger), s.BorderWidth(1), s.BorderColor(p.Danger.Alpha(0.4))).OnClick(a.ConfirmAction)
+					} else {
+						ui.PrimaryButton("确定").Style(s.Height(34)).OnClick(a.ConfirmAction)
+					}
+				})
 			})
-		})
 	})
 }
 
 // OpenSettingsTab opens settings at one section.
 func (a *App) OpenSettingsTab(tab string) {
 	a.OpenSettings()
-	a.settingsTab = tab
+	a.settingsTab.Set(tab)
 }
 
-func (a *App) settingsDialog(c *ui.Context) {
-	if !a.settingsOpen {
-		return
-	}
-	p := a.palette()
-	ui.Modal(c, &a.settingsOpen, func() {
-		ui.Column(c).Width(860).Height(640).Background(p.Card).Radius(14).Border(1, p.Border).
-			Shadow(0, 16, 36, 0, p.Shadow).Children(func() {
-			ui.Row(c).Height(56).PaddingX(20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "设置").FontSize(17).Bold().TextColor(p.Text)
-				ui.Spacer(c)
-				ui.Button(c, "✕").Width(30).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
-					TextColor(p.Muted).OnClick(a.CloseSettings)
-			})
-			ui.Box(c).Height(1).FillWidth().Background(p.Border)
+func (a *App) settingsDialog() {
+	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
+		p := a.palette()
+		panel.Style(s.Width(860), s.MaxWidth(860), s.Height(640), s.Background(p.Card), s.Radius(14), s.BorderWidth(1), s.BorderColor(p.Border), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 36, Spread: 0, Color: p.Shadow})).
+			Children(func() {
+				ui.Row().Style(s.Height(56), s.Padding(0, 20, 0, 20), s.Align(s.Center)).Children(func() {
+					ui.Text("设置").Style(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(p.Text))
+					ui.Spacer()
+					ui.Button("✕").Style(s.Width(30), s.Height(28), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent), s.TextColor(p.Muted)).OnClick(a.CloseSettings)
+				})
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
 
-			ui.Row(c).Grow(1).Children(func() {
-				ui.Sidebar(c, &a.settingsTab, func() {
-					ui.SidebarItem(c, "general", nil, "通用")
-					ui.SidebarItem(c, "connection", nil, "连接")
-					ui.SidebarItem(c, "speed", nil, "速度")
-					ui.SidebarItem(c, "network", nil, "网络")
-					ui.SidebarItem(c, "appearance", nil, "外观")
-					ui.SidebarItem(c, "advanced", nil, "高级")
-					ui.SidebarItem(c, "about", nil, "关于")
-				}).Width(170).FillHeight()
-				ui.Box(c).Width(1).FillHeight().Background(p.Border)
-				ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(20, 24).Gap(14).Scrollbars(true).Children(func() {
-					switch a.settingsTab {
-					case "connection":
-						a.settingsConnection(c)
-					case "speed":
-						a.settingsSpeed(c)
-					case "network":
-						a.settingsNetwork(c)
-					case "appearance":
-						a.settingsAppearance(c)
-					case "advanced":
-						a.settingsAdvanced(c)
-					case "about":
-						a.settingsAbout(c)
-					default:
-						a.settingsGeneral(c)
-					}
+				ui.Row().Style(s.Grow(1)).Children(func() {
+					ui.Sidebar(a.settingsTab, func() {
+						ui.SidebarItem("general", nil, "通用")
+						ui.SidebarItem("connection", nil, "连接")
+						ui.SidebarItem("speed", nil, "速度")
+						ui.SidebarItem("network", nil, "网络")
+						ui.SidebarItem("appearance", nil, "外观")
+						ui.SidebarItem("advanced", nil, "高级")
+						ui.SidebarItem("about", nil, "关于")
+					}).Style(s.Width(170), s.Height(s.Fill))
+					ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(p.Border))
+					ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Justify(s.Start), s.Padding(20, 24), s.Gap(14)).Scrollbars(true).Children(func() {
+						ui.DynamicOn(func() string { return a.settingsTab.Get() }, func(tab string) {
+							switch tab {
+							case "connection":
+								a.settingsConnection()
+							case "speed":
+								a.settingsSpeed()
+							case "network":
+								a.settingsNetwork()
+							case "appearance":
+								a.settingsAppearance()
+							case "advanced":
+								a.settingsAdvanced()
+							case "about":
+								a.settingsAbout()
+							default:
+								a.settingsGeneral()
+							}
+						})
+					})
+				})
+
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
+				ui.Row().Style(s.Height(58), s.Padding(0, 20, 0, 20), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Show(func() bool { return a.settingsMsg.Get() != "" }, func() {
+						ui.Text(a.settingsMsg).Style(s.FontSize(11),
+							s.TextColor(func() s.Color {
+								if a.settingsErr.Get() {
+									return p.Danger
+								}
+								return p.Accent
+							}),
+							s.SingleLine(true), s.Ellipsis("…"), s.Grow(1))
+					}, func() {
+						ui.Spacer()
+					})
+					ui.Show(func() bool { return a.settingsBusy.Get() }, func() {
+						ui.Button("取消").Style(s.Height(34)).Disabled(true)
+						ui.PrimaryButton("应用中…").Style(s.Height(34), s.Padding(0, 18, 0, 18)).Disabled(true)
+					}, func() {
+						ui.Button("取消").Style(s.Height(34)).OnClick(a.CloseSettings)
+						ui.PrimaryButton("保存").Style(s.Height(34), s.Padding(0, 18, 0, 18)).OnClick(a.SaveSettings)
+					})
 				})
 			})
+	})
+}
 
-			ui.Box(c).Height(1).FillWidth().Background(p.Border)
-			ui.Row(c).Height(58).PaddingX(20).AlignItems(ui.Center).Gap(8).Children(func() {
-				if a.settingsMsg != "" {
-					color := p.Accent
-					if a.settingsErr {
-						color = p.Danger
-					}
-					ui.Text(c, a.settingsMsg).FontSize(11).TextColor(color).SingleLine().Ellipsis("…").Grow(1)
-				} else {
-					ui.Spacer(c)
-				}
-				if a.settingsBusy {
-					ui.Button(c, "取消").Height(34).Disabled(true)
-					ui.PrimaryButton(c, "应用中…").Height(34).PaddingX(18).Disabled(true)
-				} else {
-					ui.Button(c, "取消").Height(34).OnClick(a.CloseSettings)
-					ui.PrimaryButton(c, "保存").Height(34).PaddingX(18).OnClick(a.SaveSettings)
-				}
+func (a *App) settingsHeading(title, desc string) {
+	p := a.palette()
+	ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(p.Text))
+	ui.Text(desc).Style(s.FontSize(11.5), s.TextColor(p.Muted))
+}
+
+func (a *App) settingsGeneral() {
+	p := a.palette()
+	a.settingsHeading("通用", "下载位置、文件分配和日常行为。")
+
+	ui.Field("下载目录", func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.TextInput(a.settingsS.DownloadDir).
+				Style(s.Grow(1), s.Height(34), s.FontSize(12)).
+				OnChange(func() { a.settings.DownloadDir = a.settingsS.DownloadDir.Peek() })
+			ui.Button("选择…").Style(s.Height(34)).OnClick(a.ChooseSettingsDir)
+		})
+	})
+
+	ui.Field("文件预分配", func() {
+		ui.Select(a.settingsS.FileAlloc, fileAllocLabels).
+			Style(s.Width(180), s.Height(32)).
+			OnChange(func() {
+				a.settings.FileAlloc = fileAllocValues[indexOf(fileAllocLabels, a.settingsS.FileAlloc.Peek())]
 			})
+	})
+	ui.Text("不预分配不会预先占用磁盘空间；但多连接下载时 aria2 仍会创建一个逻辑大小等于文件大小的稀疏文件，用 du 查看实际占用。").
+		Style(s.FontSize(10.5), s.TextColor(p.Faint), s.MaxLines(3))
+
+	ui.Row().Style(s.Gap(16)).Children(func() {
+		ui.Field("失败重试次数", func() {
+			ui.NumberInput(a.settingsS.MaxTries, 0, 20, 1).
+				Style(s.Width(100), s.Height(32)).
+				OnChange(func() { a.settings.MaxTries = int(a.settingsS.MaxTries.Peek()) })
+		})
+		ui.Field("超时（秒）", func() {
+			ui.NumberInput(a.settingsS.Timeout, 5, 600, 5).
+				Style(s.Width(100), s.Height(32)).
+				OnChange(func() { a.settings.Timeout = int(a.settingsS.Timeout.Peek()) })
+		})
+	})
+
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
+	ui.Text("行为").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(p.Text))
+	ui.Row().Style(s.Gap(24), s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
+			a.switchRow("添加后暂停", "新任务加入队列但不立即开始。", a.settingsS.StartPaused, func(v bool) { a.settings.StartPaused = v })
+			a.switchRow("完成后通知", "下载完成时显示系统通知。", a.settingsS.NotifyComplete, func(v bool) { a.settings.NotifyComplete = v })
+			a.switchRow("失败时通知", "任务出错时显示系统通知。", a.settingsS.NotifyError, func(v bool) { a.settings.NotifyError = v })
+		})
+		ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
+			a.switchRow("关闭到托盘", "关闭窗口时隐藏到托盘，而不是退出。", a.settingsS.CloseToTray, func(v bool) { a.settings.CloseToTray = v })
+			a.switchRow("开机自启", "登录桌面后自动启动 AriaGo。", a.settingsS.AutoStart, func(v bool) { a.settings.AutoStart = v })
 		})
 	})
 }
 
-func (a *App) settingsGeneral(c *ui.Context) {
+func (a *App) settingsConnection() {
 	p := a.palette()
-	ui.Text(c, "通用").FontSize(16).Bold().TextColor(p.Text)
-	ui.Text(c, "下载位置、文件分配和日常行为。").FontSize(11.5).TextColor(p.Muted)
+	a.settingsHeading("连接", "AriaGo 默认优先连接本机已有的 aria2；没有时自动启动一个受管理的 aria2c。")
 
-	ui.Field(c, "下载目录", func() {
-		ui.Row(c).Gap(8).Children(func() {
-			ui.TextInput(c, &a.settings.DownloadDir).Grow(1).Height(34).FontSize(12)
-			ui.Button(c, "选择…").Height(34).OnClick(a.ChooseSettingsDir)
+	ui.Field("启动方式", func() {
+		ui.Select(a.settingsS.Mode, modeLabels).
+			Style(s.Width(240), s.Height(32)).
+			OnChange(func() {
+				a.settings.Mode = modeValues[indexOf(modeLabels, a.settingsS.Mode.Peek())]
+			})
+	})
+
+	ui.Row().Style(s.Gap(16)).Children(func() {
+		ui.Field("RPC 端口", func() {
+			ui.NumberInput(a.settingsS.Port, 1024, 65535, 1).
+				Style(s.Width(110), s.Height(32)).
+				OnChange(func() { a.settings.Port = int(a.settingsS.Port.Peek()) })
+		})
+		ui.Field("aria2c 路径", func() {
+			ui.TextInput(a.settingsS.Aria2).
+				Placeholder("留空则从 PATH 查找").
+				Style(s.Width(260), s.Height(32), s.FontSize(12)).
+				OnChange(func() { a.settings.Aria2 = a.settingsS.Aria2.Peek() })
+
 		})
 	})
 
-	ui.Field(c, "文件预分配", func() {
-		labels := []string{"不预分配", "预分配", "截断", "快速分配"}
-		values := []string{"none", "prealloc", "trunc", "falloc"}
-		label := labels[indexOf(values, a.settings.FileAlloc)]
-		ui.Select(c, &label, labels).Width(180).Height(32)
-		a.settings.FileAlloc = values[indexOf(labels, label)]
-	})
-	ui.Text(c, "不预分配不会预先占用磁盘空间；但多连接下载时 aria2 仍会创建一个逻辑大小等于文件大小的稀疏文件，用 du 查看实际占用。").
-		FontSize(10.5).TextColor(p.Faint).Lines(1, 3)
-
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Field(c, "失败重试次数", func() {
-			v := float64(a.settings.MaxTries)
-			ui.NumberInput(c, &v, 0, 20, 1).Width(100).Height(32)
-			a.settings.MaxTries = int(v)
-		})
-		ui.Field(c, "超时（秒）", func() {
-			v := float64(a.settings.Timeout)
-			ui.NumberInput(c, &v, 5, 600, 5).Width(100).Height(32)
-			a.settings.Timeout = int(v)
-		})
+	ui.Field("RPC Secret", func() {
+		ui.TextInput(a.settingsS.Secret).
+			Password(true).
+			Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+			OnChange(func() { a.settings.Secret = a.settingsS.Secret.Peek() })
 	})
 
-	ui.Box(c).Height(1).FillWidth().Background(p.Border)
-	ui.Text(c, "行为").FontSize(12).Bold().TextColor(p.Text)
-	ui.Row(c).Gap(24).AlignItems(ui.Start).Children(func() {
-		ui.Column(c).Grow(1).Gap(8).Children(func() {
-			a.switchRow(c, "添加后暂停", "新任务加入队列但不立即开始。", &a.settings.StartPaused)
-			a.switchRow(c, "完成后通知", "下载完成时显示系统通知。", &a.settings.NotifyComplete)
-			a.switchRow(c, "失败时通知", "任务出错时显示系统通知。", &a.settings.NotifyError)
-		})
-		ui.Column(c).Grow(1).Gap(8).Children(func() {
-			a.switchRow(c, "关闭到托盘", "关闭窗口时隐藏到托盘，而不是退出。", &a.settings.CloseToTray)
-			a.switchRow(c, "开机自启", "登录桌面后自动启动 AriaGo。", &a.settings.AutoStart)
-		})
+	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Button("测试连接").Style(s.Height(32)).OnClick(a.TestConnection)
+	})
+
+	ui.Row().Style(s.Padding(8, 10), s.Radius(8), s.Background(p.WarningSoft)).Children(func() {
+		ui.Text("保存后会自动重新连接 aria2；未完成的任务会从会话中恢复。").
+			Style(s.FontSize(11), s.TextColor(p.Warning))
 	})
 }
 
-func (a *App) settingsConnection(c *ui.Context) {
+func (a *App) settingsSpeed() {
 	p := a.palette()
-	ui.Text(c, "连接").FontSize(16).Bold().TextColor(p.Text)
-	ui.Text(c, "AriaGo 默认优先连接本机已有的 aria2；没有时自动启动一个受管理的 aria2c。").FontSize(11.5).TextColor(p.Muted)
+	a.settingsHeading("速度与队列", "0 表示不限速；可以写 5M、1.5M 这样的值。")
 
-	ui.Field(c, "启动方式", func() {
-		labels := []string{"自动（推荐）", "始终由 AriaGo 启动", "仅连接已有 aria2"}
-		values := []string{ModeAuto, ModeManaged, ModeAttach}
-		label := labels[indexOf(values, a.settings.Mode)]
-		ui.Select(c, &label, labels).Width(240).Height(32)
-		a.settings.Mode = values[indexOf(labels, label)]
-	})
-
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Field(c, "RPC 端口", func() {
-			v := float64(a.settings.Port)
-			ui.NumberInput(c, &v, 1024, 65535, 1).Width(110).Height(32)
-			a.settings.Port = int(v)
+	ui.Row().Style(s.Gap(16)).Children(func() {
+		ui.Field("全局下载限速", func() {
+			ui.TextInput(a.settingsS.GlobalDown).
+				Placeholder("0").
+				Style(s.Width(150), s.Height(32), s.FontSize(12)).
+				OnChange(func() { a.settings.GlobalDown = a.settingsS.GlobalDown.Peek() })
 		})
-		ui.Field(c, "aria2c 路径", func() {
-			ui.TextInput(c, &a.settings.Aria2).Width(260).Height(32).FontSize(12).
-				Placeholder("留空则从 PATH 查找")
+		ui.Field("全局上传限速", func() {
+			ui.TextInput(a.settingsS.GlobalUp).
+				Placeholder("0").
+				Style(s.Width(150), s.Height(32), s.FontSize(12)).
+				OnChange(func() { a.settings.GlobalUp = a.settingsS.GlobalUp.Peek() })
 		})
 	})
 
-	ui.Field(c, "RPC Secret", func() {
-		ui.TextInput(c, &a.settings.Secret).Grow(1).Height(32).FontSize(12).Password()
+	ui.Field("同时下载数", func() {
+		ui.NumberInput(a.settingsS.MaxConcurrent, 1, 16, 1).
+			Style(s.Width(100), s.Height(32)).
+			OnChange(func() { a.settings.MaxConcurrent = int(a.settingsS.MaxConcurrent.Peek()) })
 	})
 
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Button(c, "测试连接").Height(32).OnClick(a.TestConnection)
-	})
-
-	ui.Row(c).Padding(8, 10).Radius(8).Background(p.WarningSoft).Children(func() {
-		ui.Text(c, "保存后会自动重新连接 aria2；未完成的任务会从会话中恢复。").
-			FontSize(11).TextColor(p.Warning)
-	})
-}
-
-func (a *App) settingsSpeed(c *ui.Context) {
-	p := a.palette()
-	ui.Text(c, "速度与队列").FontSize(16).Bold().TextColor(p.Text)
-	ui.Text(c, "0 表示不限速；可以写 5M、1.5M 这样的值。").FontSize(11.5).TextColor(p.Muted)
-
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Field(c, "全局下载限速", func() {
-			ui.TextInput(c, &a.settings.GlobalDown).Width(150).Height(32).FontSize(12).Placeholder("0")
+	ui.Row().Style(s.Gap(16)).Children(func() {
+		ui.Field("单任务连接数", func() {
+			ui.NumberInput(a.settingsS.Split, 1, 64, 1).
+				Style(s.Width(100), s.Height(32)).
+				OnChange(func() { a.settings.Split = int(a.settingsS.Split.Peek()) })
 		})
-		ui.Field(c, "全局上传限速", func() {
-			ui.TextInput(c, &a.settings.GlobalUp).Width(150).Height(32).FontSize(12).Placeholder("0")
+		ui.Field("每服务器连接数", func() {
+			ui.NumberInput(a.settingsS.MaxConnPerSrv, 1, 16, 1).
+				Style(s.Width(100), s.Height(32)).
+				OnChange(func() { a.settings.MaxConnPerSrv = int(a.settingsS.MaxConnPerSrv.Peek()) })
 		})
 	})
-
-	ui.Field(c, "同时下载数", func() {
-		v := float64(a.settings.MaxConcurrent)
-		ui.NumberInput(c, &v, 1, 16, 1).Width(100).Height(32)
-		a.settings.MaxConcurrent = int(v)
-	})
-
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Field(c, "单任务连接数", func() {
-			v := float64(a.settings.Split)
-			ui.NumberInput(c, &v, 1, 64, 1).Width(100).Height(32)
-			a.settings.Split = int(v)
-		})
-		ui.Field(c, "每服务器连接数", func() {
-			v := float64(a.settings.MaxConnPerSrv)
-			ui.NumberInput(c, &v, 1, 16, 1).Width(100).Height(32)
-			a.settings.MaxConnPerSrv = int(v)
+	ui.Field("分段大小", func() {
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			a.minSplitField(a.settingsS.MinSplitSize, func(v string) { a.settings.MinSplitSize = v })
+			ui.Text("aria2 不会把小于 2×分段大小的剩余区间再切开。值越小，连接越不容易提前减少；范围 1M–1024M。").
+				Style(s.FontSize(10.5), s.TextColor(p.Faint), s.MaxLines(2))
 		})
 	})
-	ui.Field(c, "分段大小", func() {
-		ui.Column(c).Gap(4).Children(func() {
-			a.minSplitField(c, &a.settings.MinSplitSize)
-			ui.Text(c, "aria2 不会把小于 2×分段大小的剩余区间再切开。值越小，连接越不容易提前减少；范围 1M–1024M。").
-				FontSize(10.5).TextColor(p.Faint).Lines(1, 2)
-		})
-	})
-	ui.Text(c, "单服务器最多 16 条连接；分段大小只影响连接能维持多久，不改变这个上限。").
-		FontSize(10.5).TextColor(p.Faint).Lines(1, 2)
+	ui.Text("单服务器最多 16 条连接；分段大小只影响连接能维持多久，不改变这个上限。").
+		Style(s.FontSize(10.5), s.TextColor(p.Faint), s.MaxLines(2))
 }
 
 var minSplitPresets = []struct{ label, size string }{
@@ -399,18 +454,45 @@ var minSplitPresets = []struct{ label, size string }{
 // minSplitField renders the --min-split-size input with presets. A smaller
 // value lets aria2 split the remaining ranges further, so connections stay
 // busy longer.
-func (a *App) minSplitField(c *ui.Context, value *string) {
+func (a *App) minSplitField(value *ui.Signal[string], apply func(string)) {
 	p := a.palette()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		for _, preset := range minSplitPresets {
 			size := preset.size
-			b := ui.Button(c, preset.label).Height(30).PaddingX(10)
-			if sameSize(*value, size) {
-				b = b.Background(p.AccentSoft).Border(1, p.Accent.Alpha(0.45)).TextColor(p.Accent)
-			}
-			b.OnClick(func() { *value = size })
+			b := ui.Button(preset.label).Style(s.Height(30), s.Padding(0, 10, 0, 10),
+				s.Radius(7),
+				s.Background(func() s.Color {
+					if sameSize(value.Get(), size) {
+						return p.AccentSoft
+					}
+					return s.Transparent
+				}),
+				s.BorderWidth(func() float32 {
+					if sameSize(value.Get(), size) {
+						return 1
+					}
+					return 0
+				}),
+				s.BorderColor(func() s.Color {
+					if sameSize(value.Get(), size) {
+						return p.Accent.Alpha(0.45)
+					}
+					return s.Transparent
+				}),
+				s.TextColor(func() s.Color {
+					if sameSize(value.Get(), size) {
+						return p.Accent
+					}
+					return p.Text
+				}))
+			b.OnClick(func() {
+				value.Set(size)
+				apply(size)
+			})
 		}
-		ui.TextInput(c, value).Width(90).Height(30).FontSize(12).Placeholder("如 4M")
+		ui.TextInput(value).Placeholder("如 4M").
+			Style(s.Width(90), s.Height(30), s.FontSize(12)).
+			OnChange(func() { apply(value.Peek()) })
 	})
 }
 
@@ -424,114 +506,123 @@ func sameSize(x, y string) bool {
 	return err == nil && a == b
 }
 
-func (a *App) settingsNetwork(c *ui.Context) {
-	p := a.palette()
-	ui.Text(c, "网络").FontSize(16).Bold().TextColor(p.Text)
-	ui.Text(c, "代理和请求头会应用到新添加的任务。").FontSize(11.5).TextColor(p.Muted)
+func (a *App) settingsNetwork() {
+	a.settingsHeading("网络", "代理和请求头会应用到新添加的任务。")
 
-	ui.Field(c, "代理", func() {
-		ui.TextInput(c, &a.settings.Proxy).Grow(1).Height(32).FontSize(12).
-			Placeholder("http://127.0.0.1:7890 或 socks5://…")
+	ui.Field("代理", func() {
+		ui.TextInput(a.settingsS.Proxy).
+			Placeholder("http://127.0.0.1:7890 或 socks5://…").
+			Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+			OnChange(func() { a.settings.Proxy = a.settingsS.Proxy.Peek() })
+
 	})
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Field(c, "代理用户名", func() {
-			ui.TextInput(c, &a.settings.ProxyUser).Width(180).Height(32).FontSize(12)
+	ui.Row().Style(s.Gap(16)).Children(func() {
+		ui.Field("代理用户名", func() {
+			ui.TextInput(a.settingsS.ProxyUser).
+				Style(s.Width(180), s.Height(32), s.FontSize(12)).
+				OnChange(func() { a.settings.ProxyUser = a.settingsS.ProxyUser.Peek() })
 		})
-		ui.Field(c, "代理密码", func() {
-			ui.TextInput(c, &a.settings.ProxyPass).Width(180).Height(32).FontSize(12).Password()
+		ui.Field("代理密码", func() {
+			ui.TextInput(a.settingsS.ProxyPass).Password(true).
+				Style(s.Width(180), s.Height(32), s.FontSize(12)).
+				OnChange(func() { a.settings.ProxyPass = a.settingsS.ProxyPass.Peek() })
 		})
 	})
-	ui.Field(c, "默认 User-Agent", func() {
-		ui.TextInput(c, &a.settings.UserAgent).Grow(1).Height(32).FontSize(12).
-			Placeholder("留空则使用 aria2 默认值")
+	ui.Field("默认 User-Agent", func() {
+		ui.TextInput(a.settingsS.UserAgent).
+			Placeholder("留空则使用 aria2 默认值").
+			Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+			OnChange(func() { a.settings.UserAgent = a.settingsS.UserAgent.Peek() })
+
 	})
 }
 
-func (a *App) settingsAppearance(c *ui.Context) {
+func (a *App) settingsAppearance() {
 	p := a.palette()
-	ui.Text(c, "外观").FontSize(16).Bold().TextColor(p.Text)
-	ui.Text(c, "清新浅色是默认主题，也可以跟随系统或使用深色。").FontSize(11.5).TextColor(p.Muted)
+	a.settingsHeading("外观", "清新浅色是默认主题，也可以跟随系统或使用深色。")
 
-	ui.Field(c, "主题", func() {
-		labels := []string{"跟随系统", "浅色", "深色"}
-		values := []string{ThemeSystem, ThemeLight, ThemeDark}
-		label := labels[indexOf(values, a.settings.Theme)]
-		ui.Select(c, &label, labels).Width(180).Height(32)
-		a.settings.Theme = values[indexOf(labels, label)]
+	ui.Field("主题", func() {
+		ui.Select(a.settingsS.Theme, themeLabels).
+			Style(s.Width(180), s.Height(32)).
+			OnChange(func() {
+				a.settings.Theme = themeValues[indexOf(themeLabels, a.settingsS.Theme.Peek())]
+			})
 	})
 
-	a.switchRow(c, "显示详情面板", "在任务列表右侧显示进度、曲线和分片。", &a.settings.ShowDetail)
-	ui.Text(c, "提示：详情面板的宽度可以直接拖动中间的分隔条调整。").
-		FontSize(11).TextColor(p.Faint)
+	a.switchRow("显示详情面板", "在任务列表右侧显示进度、曲线和分片。", a.settingsS.ShowDetail, func(v bool) { a.settings.ShowDetail = v })
+	ui.Text("提示：详情面板的宽度可以直接拖动中间的分隔条调整。").
+		Style(s.FontSize(11), s.TextColor(p.Faint))
 }
 
-func (a *App) settingsAdvanced(c *ui.Context) {
+func (a *App) settingsAdvanced() {
 	p := a.palette()
-	ui.Text(c, "高级").FontSize(16).Bold().TextColor(p.Text)
-	ui.Text(c, "诊断信息和维护操作。").FontSize(11.5).TextColor(p.Muted)
+	a.settingsHeading("高级", "诊断信息和维护操作。")
 
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Button(c, "打开配置目录").Height(32).OnClick(a.OpenDataDir)
-		ui.Button(c, "打开 aria2 日志").Height(32).OnClick(a.OpenLog)
-		ui.Button(c, "重启应用").Height(32).OnClick(a.Restart)
-		ui.Button(c, "恢复默认设置").Height(32).OnClick(a.RestoreDefaultSettings)
+	ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Button("打开配置目录").Style(s.Height(32)).OnClick(a.OpenDataDir)
+		ui.Button("打开 aria2 日志").Style(s.Height(32)).OnClick(a.OpenLog)
+		ui.Button("重启应用").Style(s.Height(32)).OnClick(a.Restart)
+		ui.Button("恢复默认设置").Style(s.Height(32)).OnClick(a.RestoreDefaultSettings)
 	})
 
-	ui.Box(c).Height(1).FillWidth().Background(p.Border)
-	ui.Text(c, "记录").FontSize(12).Bold().TextColor(p.Text)
-	ui.Field(c, "历史记录保留数量", func() {
-		v := float64(a.settings.HistoryLimit)
-		ui.NumberInput(c, &v, float64(historyLimitMin), float64(historyLimitMax), 50).Width(120).Height(32)
-		a.settings.HistoryLimit = int(v)
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
+	ui.Text("记录").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(p.Text))
+	ui.Field("历史记录保留数量", func() {
+		ui.NumberInput(a.settingsS.HistoryLimit, float64(historyLimitMin), float64(historyLimitMax), 50).
+			Style(s.Width(120), s.Height(32)).
+			OnChange(func() { a.settings.HistoryLimit = int(a.settingsS.HistoryLimit.Peek()) })
 	})
-	ui.Textf(c, "保留最近多少条完成、失败记录；超出后删除最旧的，范围 %d–%d 条。", historyLimitMin, historyLimitMax).
-		FontSize(10.5).TextColor(p.Faint)
-	ui.Text(c, "清空列表里的完成、失败记录，以及 aria2 的下载结果。已下载的文件不会被删除。").
-		FontSize(11).TextColor(p.Muted)
-	ui.Button(c, "清空完成记录").Height(32).TextColor(p.Danger).
-		Border(1, p.Danger.Alpha(0.35)).OnClick(func() {
-		a.settingsOpen = false
+	ui.Textf("保留最近多少条完成、失败记录；超出后删除最旧的，范围 %d–%d 条。", historyLimitMin, historyLimitMax).
+		Style(s.FontSize(10.5), s.TextColor(p.Faint))
+	ui.Text("清空列表里的完成、失败记录，以及 aria2 的下载结果。已下载的文件不会被删除。").
+		Style(s.FontSize(11), s.TextColor(p.Muted))
+	ui.Button("清空完成记录").Style(s.Height(32), s.TextColor(p.Danger), s.BorderWidth(1), s.BorderColor(p.Danger.Alpha(0.35))).OnClick(func() {
+		a.settingsOpen.Set(false)
 		a.ClearFinished()
 	})
 
-	ui.Box(c).Height(1).FillWidth().Background(p.Border)
-	ui.Text(c, "关于 BT").FontSize(12).Bold().TextColor(p.Text)
-	ui.Text(c, "AriaGo 专注于 HTTP / HTTPS / FTP / SFTP 和 Metalink。BT、Magnet 和 .torrent 不在支持范围内。").
-		FontSize(11).TextColor(p.Muted)
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
+	ui.Text("关于 BT").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(p.Text))
+	ui.Text("AriaGo 专注于 HTTP / HTTPS / FTP / SFTP 和 Metalink。BT、Magnet 和 .torrent 不在支持范围内。").
+		Style(s.FontSize(11), s.TextColor(p.Muted))
 }
 
-func (a *App) settingsAbout(c *ui.Context) {
+func (a *App) settingsAbout() {
 	p := a.palette()
-	ui.Text(c, "AriaGo").FontSize(20).Bold().TextColor(p.Text)
-	ui.Text(c, "一个清新、原生、专注本机的 aria2 下载管理器。").FontSize(12).TextColor(p.Muted)
-	ui.Column(c).Padding(14).Gap(6).Radius(10).Background(p.Panel).Border(1, p.Border).Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Text(c, "AriaGo 版本").FontSize(11.5).TextColor(p.Muted).Width(96)
-			ui.Text(c, mygoVersion()).FontSize(11.5).TextColor(p.Text)
+	ui.Text("AriaGo").Style(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(p.Text))
+	ui.Text("一个清新、原生、专注本机的 aria2 下载管理器。").Style(s.FontSize(12), s.TextColor(p.Muted))
+	ui.Column().Style(s.Padding(14), s.Gap(6), s.Radius(10), s.Background(p.Panel), s.BorderWidth(1), s.BorderColor(p.Border)).Children(func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Text("AriaGo 版本").Style(s.FontSize(11.5), s.TextColor(p.Muted), s.Width(96))
+			ui.Text(mygoVersion()).Style(s.FontSize(11.5), s.TextColor(p.Text))
 		})
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Text(c, "aria2 版本").FontSize(11.5).TextColor(p.Muted).Width(96)
-			v := a.rpcVersion()
-			if v == "" {
-				v = "未连接"
-			}
-			ui.Text(c, v).FontSize(11.5).TextColor(p.Text)
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Text("aria2 版本").Style(s.FontSize(11.5), s.TextColor(p.Muted), s.Width(96))
+			ui.Text(func() string {
+				a.rev.Get()
+				v := a.rpcVersion()
+				if v == "" {
+					v = "未连接"
+				}
+				return v
+			}).Style(s.FontSize(11.5), s.TextColor(p.Text))
 		})
 	})
 }
 
-func (a *App) switchRow(c *ui.Context, title, desc string, value *bool) {
+func (a *App) switchRow(title, desc string, value *ui.Signal[bool], apply func(bool)) {
 	p := a.palette()
-	ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-		label := ui.Column(c).Grow(1).Gap(2).OnClick(func() {
-			*value = !*value
-			a.Redraw()
+	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+		label := ui.Column().Style(s.Grow(1), s.Gap(2)).OnClick(func() {
+			v := !value.Peek()
+			value.Set(v)
+			apply(v)
 		})
 		label.Children(func() {
-			ui.Text(c, title).FontSize(12).TextColor(p.Text)
-			ui.Text(c, desc).FontSize(10.5).TextColor(p.Muted)
+			ui.Text(title).Style(s.FontSize(12), s.TextColor(p.Text))
+			ui.Text(desc).Style(s.FontSize(10.5), s.TextColor(p.Muted))
 		})
-		ui.Switch(c, value).Label(title)
+		ui.Switch(value, "").Label(title).OnChange(func() { apply(value.Peek()) })
 	})
 }
 

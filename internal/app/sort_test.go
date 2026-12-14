@@ -51,8 +51,8 @@ func TestNewUsesSavedSort(t *testing.T) {
 	cfg.Sort = "按进度"
 	cfg.SortDesc = true
 	a := New(cfg, "")
-	if a.sortMode != SortProgress || !a.sortDesc || a.sortLabel != "按进度" {
-		t.Fatalf("sort = %v/%v/%q, want progress/desc", a.sortMode, a.sortDesc, a.sortLabel)
+	if sortModeOf(a.sortLabel.Peek()) != SortProgress || !a.sortDesc.Peek() || a.sortLabel.Peek() != "按进度" {
+		t.Fatalf("sort = %v/%v/%q, want progress/desc", sortModeOf(a.sortLabel.Peek()), a.sortDesc.Peek(), a.sortLabel.Peek())
 	}
 }
 

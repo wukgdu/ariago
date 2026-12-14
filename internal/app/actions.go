@@ -11,9 +11,34 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/wukgdu/ariago/internal/aria2"
 )
+
+// addSignals are the widgets' copy of the new-download form. The plain
+// AddForm stays what the app works with; the widgets edit these and sync
+// back as they change.
+type addSignals struct {
+	URLs, Dir, Out, MinSplit, Speed               *ui.Signal[string]
+	Referer, Cookie, UserAgent, Proxy, User, Pass *ui.Signal[string]
+	FTPUser, FTPPass, ProxyUser, ProxyPass        *ui.Signal[string]
+	Split, MaxConn                                *ui.Signal[float64]
+	Mirror, StartPaused, Advanced                 *ui.Signal[bool]
+}
+
+// settingsSignals are the settings widgets' values. Labels hold what a
+// Select shows; the plain Config keeps the values it stands for.
+type settingsSignals struct {
+	DownloadDir, Aria2, Secret               *ui.Signal[string]
+	FileAlloc, Mode, Theme                   *ui.Signal[string]
+	GlobalDown, GlobalUp, MinSplitSize       *ui.Signal[string]
+	Proxy, ProxyUser, ProxyPass, UserAgent   *ui.Signal[string]
+	MaxTries, Timeout, Port, MaxConcurrent   *ui.Signal[float64]
+	Split, MaxConnPerSrv, HistoryLimit       *ui.Signal[float64]
+	StartPaused, NotifyComplete, NotifyError *ui.Signal[bool]
+	CloseToTray, AutoStart, ShowDetail       *ui.Signal[bool]
+}
 
 // AddForm is the state of the new-download dialog.
 type AddForm struct {
@@ -37,7 +62,6 @@ type AddForm struct {
 	ProxyUser   string
 	ProxyPass   string
 	Advanced    bool
-	Error       string
 }
 
 func (a *App) newAddForm() AddForm {
@@ -48,6 +72,179 @@ func (a *App) newAddForm() AddForm {
 		MinSplit:    a.cfg.MinSplitSize,
 		StartPaused: a.cfg.StartPaused,
 	}
+}
+
+func (a *App) loadAddSignals() {
+	f := a.add
+	if a.addS.URLs == nil {
+		s := &addSignals{}
+		s.URLs = ui.NewSignal("")
+		s.Dir = ui.NewSignal("")
+		s.Out = ui.NewSignal("")
+		s.MinSplit = ui.NewSignal("")
+		s.Speed = ui.NewSignal("")
+		s.Referer = ui.NewSignal("")
+		s.Cookie = ui.NewSignal("")
+		s.UserAgent = ui.NewSignal("")
+		s.Proxy = ui.NewSignal("")
+		s.User = ui.NewSignal("")
+		s.Pass = ui.NewSignal("")
+		s.FTPUser = ui.NewSignal("")
+		s.FTPPass = ui.NewSignal("")
+		s.ProxyUser = ui.NewSignal("")
+		s.ProxyPass = ui.NewSignal("")
+		s.Split = ui.NewSignal(float64(1))
+		s.MaxConn = ui.NewSignal(float64(1))
+		s.Mirror = ui.NewSignal(false)
+		s.StartPaused = ui.NewSignal(false)
+		s.Advanced = ui.NewSignal(false)
+		a.addS = *s
+	}
+	a.addS.URLs.Set(f.URLs)
+	a.addS.Dir.Set(f.Dir)
+	a.addS.Out.Set(f.Out)
+	a.addS.MinSplit.Set(f.MinSplit)
+	a.addS.Speed.Set(f.Speed)
+	a.addS.Referer.Set(f.Referer)
+	a.addS.Cookie.Set(f.Cookie)
+	a.addS.UserAgent.Set(f.UserAgent)
+	a.addS.Proxy.Set(f.Proxy)
+	a.addS.User.Set(f.User)
+	a.addS.Pass.Set(f.Pass)
+	a.addS.FTPUser.Set(f.FTPUser)
+	a.addS.FTPPass.Set(f.FTPPass)
+	a.addS.ProxyUser.Set(f.ProxyUser)
+	a.addS.ProxyPass.Set(f.ProxyPass)
+	a.addS.Split.Set(float64(f.Split))
+	a.addS.MaxConn.Set(float64(f.MaxConn))
+	a.addS.Mirror.Set(f.Mirror)
+	a.addS.StartPaused.Set(f.StartPaused)
+	a.addS.Advanced.Set(f.Advanced)
+}
+
+// addFormFromSignals reads what the widgets hold into a plain form, so a
+// submit sees every edit even if its change handler has not run yet.
+func (a *App) addFormFromSignals() AddForm {
+	f := a.add
+	f.URLs = a.addS.URLs.Peek()
+	f.Dir = a.addS.Dir.Peek()
+	f.Out = a.addS.Out.Peek()
+	f.MinSplit = a.addS.MinSplit.Peek()
+	f.Speed = a.addS.Speed.Peek()
+	f.Referer = a.addS.Referer.Peek()
+	f.Cookie = a.addS.Cookie.Peek()
+	f.UserAgent = a.addS.UserAgent.Peek()
+	f.Proxy = a.addS.Proxy.Peek()
+	f.User = a.addS.User.Peek()
+	f.Pass = a.addS.Pass.Peek()
+	f.FTPUser = a.addS.FTPUser.Peek()
+	f.FTPPass = a.addS.FTPPass.Peek()
+	f.ProxyUser = a.addS.ProxyUser.Peek()
+	f.ProxyPass = a.addS.ProxyPass.Peek()
+	f.Split = int(a.addS.Split.Peek())
+	f.MaxConn = int(a.addS.MaxConn.Peek())
+	f.Mirror = a.addS.Mirror.Peek()
+	f.StartPaused = a.addS.StartPaused.Peek()
+	f.Advanced = a.addS.Advanced.Peek()
+	return f
+}
+
+func (a *App) setAddError(msg string) {
+	a.addErr.Set(msg)
+}
+
+func (a *App) loadSettingsSignals() {
+	c := a.settings
+	if a.settingsS.DownloadDir == nil {
+		s := &settingsSignals{}
+		s.DownloadDir = ui.NewSignal("")
+		s.Aria2 = ui.NewSignal("")
+		s.Secret = ui.NewSignal("")
+		s.FileAlloc = ui.NewSignal("")
+		s.Mode = ui.NewSignal("")
+		s.Theme = ui.NewSignal("")
+		s.GlobalDown = ui.NewSignal("")
+		s.GlobalUp = ui.NewSignal("")
+		s.MinSplitSize = ui.NewSignal("")
+		s.Proxy = ui.NewSignal("")
+		s.ProxyUser = ui.NewSignal("")
+		s.ProxyPass = ui.NewSignal("")
+		s.UserAgent = ui.NewSignal("")
+		s.MaxTries = ui.NewSignal(float64(0))
+		s.Timeout = ui.NewSignal(float64(0))
+		s.Port = ui.NewSignal(float64(0))
+		s.MaxConcurrent = ui.NewSignal(float64(0))
+		s.Split = ui.NewSignal(float64(0))
+		s.MaxConnPerSrv = ui.NewSignal(float64(0))
+		s.HistoryLimit = ui.NewSignal(float64(0))
+		s.StartPaused = ui.NewSignal(false)
+		s.NotifyComplete = ui.NewSignal(false)
+		s.NotifyError = ui.NewSignal(false)
+		s.CloseToTray = ui.NewSignal(false)
+		s.AutoStart = ui.NewSignal(false)
+		s.ShowDetail = ui.NewSignal(false)
+		a.settingsS = *s
+	}
+	a.settingsS.DownloadDir.Set(c.DownloadDir)
+	a.settingsS.Aria2.Set(c.Aria2)
+	a.settingsS.Secret.Set(c.Secret)
+	a.settingsS.FileAlloc.Set(fileAllocLabels[indexOf(fileAllocValues, c.FileAlloc)])
+	a.settingsS.Mode.Set(modeLabels[indexOf(modeValues, c.Mode)])
+	a.settingsS.Theme.Set(themeLabels[indexOf(themeValues, c.Theme)])
+	a.settingsS.GlobalDown.Set(c.GlobalDown)
+	a.settingsS.GlobalUp.Set(c.GlobalUp)
+	a.settingsS.MinSplitSize.Set(c.MinSplitSize)
+	a.settingsS.Proxy.Set(c.Proxy)
+	a.settingsS.ProxyUser.Set(c.ProxyUser)
+	a.settingsS.ProxyPass.Set(c.ProxyPass)
+	a.settingsS.UserAgent.Set(c.UserAgent)
+	a.settingsS.MaxTries.Set(float64(c.MaxTries))
+	a.settingsS.Timeout.Set(float64(c.Timeout))
+	a.settingsS.Port.Set(float64(c.Port))
+	a.settingsS.MaxConcurrent.Set(float64(c.MaxConcurrent))
+	a.settingsS.Split.Set(float64(c.Split))
+	a.settingsS.MaxConnPerSrv.Set(float64(c.MaxConnPerSrv))
+	a.settingsS.HistoryLimit.Set(float64(c.HistoryLimit))
+	a.settingsS.StartPaused.Set(c.StartPaused)
+	a.settingsS.NotifyComplete.Set(c.NotifyComplete)
+	a.settingsS.NotifyError.Set(c.NotifyError)
+	a.settingsS.CloseToTray.Set(c.CloseToTray)
+	a.settingsS.AutoStart.Set(c.AutoStart)
+	a.settingsS.ShowDetail.Set(c.ShowDetail)
+}
+
+// settingsFromSignals reads the settings widgets into a Config, so Save
+// sees the values as typed or toggled.
+func (a *App) settingsFromSignals() Config {
+	s := a.settingsS
+	c := a.settings
+	c.DownloadDir = s.DownloadDir.Peek()
+	c.Aria2 = s.Aria2.Peek()
+	c.Secret = s.Secret.Peek()
+	c.FileAlloc = fileAllocValues[indexOf(fileAllocLabels, s.FileAlloc.Peek())]
+	c.Mode = modeValues[indexOf(modeLabels, s.Mode.Peek())]
+	c.Theme = themeValues[indexOf(themeLabels, s.Theme.Peek())]
+	c.GlobalDown = s.GlobalDown.Peek()
+	c.GlobalUp = s.GlobalUp.Peek()
+	c.MinSplitSize = s.MinSplitSize.Peek()
+	c.Proxy = s.Proxy.Peek()
+	c.ProxyUser = s.ProxyUser.Peek()
+	c.ProxyPass = s.ProxyPass.Peek()
+	c.UserAgent = s.UserAgent.Peek()
+	c.MaxTries = int(s.MaxTries.Peek())
+	c.Timeout = int(s.Timeout.Peek())
+	c.Port = int(s.Port.Peek())
+	c.MaxConcurrent = int(s.MaxConcurrent.Peek())
+	c.Split = int(s.Split.Peek())
+	c.MaxConnPerSrv = int(s.MaxConnPerSrv.Peek())
+	c.HistoryLimit = int(s.HistoryLimit.Peek())
+	c.StartPaused = s.StartPaused.Peek()
+	c.NotifyComplete = s.NotifyComplete.Peek()
+	c.NotifyError = s.NotifyError.Peek()
+	c.CloseToTray = s.CloseToTray.Peek()
+	c.AutoStart = s.AutoStart.Peek()
+	c.ShowDetail = s.ShowDetail.Peek()
+	return c
 }
 
 // addDirDefault is the newest folder that still exists, so adding a
@@ -91,7 +288,9 @@ func (a *App) OpenAdd() {
 	if mygo.App.IsReady() {
 		a.add.URLs = clipboardURLs(mygo.Clipboard.ReadText())
 	}
-	a.addOpen = true
+	a.loadAddSignals()
+	a.setAddError("")
+	a.addOpen.Set(true)
 }
 
 // clipboardURLs returns text when it is one or more links the dialog
@@ -112,13 +311,15 @@ func (a *App) OpenAddWithURLs(text string) {
 	a.add = a.newAddForm()
 	a.add.URLs = strings.TrimSpace(text)
 	a.editGID = ""
-	a.addOpen = true
+	a.loadAddSignals()
+	a.setAddError("")
+	a.addOpen.Set(true)
 }
 
 // CloseAdd closes the dialog.
 func (a *App) CloseAdd() {
-	a.addOpen = false
-	a.add.Error = ""
+	a.addOpen.Set(false)
+	a.addErr.Set("")
 	a.editGID = ""
 }
 
@@ -138,8 +339,9 @@ func (a *App) OpenEdit(t *Task) {
 		a.uiUpdate(func() {
 			a.add = a.editAddForm(t, opts)
 			a.editGID = gid
-			a.add.Error = ""
-			a.addOpen = true
+			a.addErr.Set("")
+			a.loadAddSignals()
+			a.addOpen.Set(true)
 		})
 	}()
 }
@@ -217,32 +419,33 @@ func cookieHeader(h string) string {
 
 // SubmitAdd validates the form and starts the downloads.
 func (a *App) SubmitAdd() {
-	urls, err := parseURLs(a.add.URLs)
+	f := a.addFormFromSignals()
+	a.add = f
+	urls, err := parseURLs(f.URLs)
 	if err != nil {
-		a.add.Error = err.Error()
+		a.setAddError(err.Error())
 		return
 	}
-	if n, err := ParseSize(a.add.MinSplit); err != nil || n < MinSplitMin || n > MinSplitMax {
-		a.add.Error = "分段大小应在 1M–1024M 之间"
+	if n, err := ParseSize(f.MinSplit); err != nil || n < MinSplitMin || n > MinSplitMax {
+		a.setAddError("分段大小应在 1M–1024M 之间")
 		return
 	}
 	if a.rpc() == nil {
-		a.add.Error = "还没有连接 aria2，请稍后再试"
+		a.setAddError("还没有连接 aria2，请稍后再试")
 		return
 	}
-	f := a.add
 	editing := a.editGID
 	skipped := 0
 	if editing == "" {
 		urls, skipped = a.dropKnownURLs(urls)
 		if len(urls) == 0 {
-			a.add.Error = "这些链接已经在任务列表中"
+			a.setAddError("这些链接已经在任务列表中")
 			return
 		}
 	}
 	opts := a.addOptions(f, f.Mirror || len(urls) == 1)
-	a.addOpen = false
-	a.add.Error = ""
+	a.addOpen.Set(false)
+	a.addErr.Set("")
 	a.rememberAddDir(f.Dir)
 	if editing != "" {
 		a.editGID = ""
@@ -334,7 +537,7 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 			} else {
 				_ = c.RemoveDownloadResult(ctx, gid)
 				a.hist.Remove(gid)
-				a.uiUpdate(func() { a.reveal = restoredGID })
+				a.uiUpdate(func() { a.reveal.Set(restoredGID) })
 				a.toastf("修改失败：%v；已恢复原任务", err)
 				a.RefreshNow()
 			}
@@ -347,7 +550,7 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		a.hist.Remove(gid)
 		_ = c.RemoveDownloadResult(ctx, gid)
 	}
-	a.uiUpdate(func() { a.reveal = newGID })
+	a.uiUpdate(func() { a.reveal.Set(newGID) })
 	if completed {
 		a.toastf("任务已完成，已按新设置下载副本")
 	} else {
@@ -547,7 +750,7 @@ func (a *App) revealAfterAdd(gid string) {
 	if gid == "" {
 		return
 	}
-	a.uiUpdate(func() { a.reveal = gid })
+	a.uiUpdate(func() { a.reveal.Set(gid) })
 }
 
 func parseURLs(text string) ([]string, error) {
@@ -595,7 +798,10 @@ func (a *App) ChooseAddDir() {
 			return
 		}
 		if len(paths) > 0 {
-			a.uiUpdate(func() { a.add.Dir = paths[0] })
+			a.uiUpdate(func() {
+				a.add.Dir = paths[0]
+				a.addS.Dir.Set(paths[0])
+			})
 		}
 	}()
 }
@@ -607,10 +813,13 @@ func (a *App) PasteClipboard() {
 		return
 	}
 	a.uiUpdate(func() {
-		if a.add.URLs != "" && !strings.HasSuffix(a.add.URLs, "\n") {
-			a.add.URLs += "\n"
+		value := a.addS.URLs.Peek()
+		if value != "" && !strings.HasSuffix(value, "\n") {
+			value += "\n"
 		}
-		a.add.URLs += text
+		value += text
+		a.add.URLs = value
+		a.addS.URLs.Set(value)
 	})
 }
 
@@ -785,8 +994,8 @@ func (a *App) RemoveSelected() {
 		body = fmt.Sprintf("确定要移除「%s」吗？已下载的文件默认保留。", shorten(tasks[0].Name, 60))
 	}
 	a.confirmShowFiles = true
-	a.confirmRemoveFiles = false
-	a.Confirm(title, body, true, func() { a.removeTasks(tasks, a.confirmRemoveFiles) })
+	a.confirmRemoveFiles.Set(false)
+	a.Confirm(title, body, true, func() { a.removeTasks(tasks, a.confirmRemoveFiles.Peek()) })
 }
 
 func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
@@ -821,9 +1030,8 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 	})
 	a.uiUpdate(func() {
 		for _, t := range tasks {
-			if t.GID == a.selected {
-				a.selected = ""
-				a.cursor = -1
+			if t.GID == a.selected.Peek() {
+				a.selected.Set("")
 			}
 			if t.History {
 				delete(a.byGID, t.GID)
@@ -893,7 +1101,7 @@ func (a *App) RetrySelected() {
 			a.toastf("没有可重试的任务")
 			return
 		}
-		a.uiUpdate(func() { a.reveal = first })
+		a.uiUpdate(func() { a.reveal.Set(first) })
 		if completed > 0 {
 			a.toastf("已重新排队 %d 个任务，完成任务的旧任务和文件保留", added)
 		} else {
@@ -1015,7 +1223,7 @@ func (a *App) ClearFinished() {
 		a.recorded = map[string]bool{}
 		a.uiUpdate(func() {
 			a.sel.Clear()
-			a.selected = ""
+			a.selected.Set("")
 		})
 		a.RefreshNow()
 	})
@@ -1121,16 +1329,16 @@ func (a *App) Confirm(title, body string, danger bool, action func()) {
 	a.confirmBody = body
 	a.confirmDanger = danger
 	a.confirmAction = action
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 // CloseConfirm dismisses the dialog.
-func (a *App) CloseConfirm() { a.confirmOpen = false }
+func (a *App) CloseConfirm() { a.confirmOpen.Set(false) }
 
 // ConfirmAction runs the pending action and closes the dialog.
 func (a *App) ConfirmAction() {
 	fn := a.confirmAction
-	a.confirmOpen = false
+	a.confirmOpen.Set(false)
 	a.confirmAction = nil
 	if fn != nil {
 		fn()
@@ -1141,61 +1349,68 @@ func (a *App) ConfirmAction() {
 func (a *App) OpenSettings() {
 	a.settings = a.configCopy()
 	a.settings.ShowDetail = a.showPane
-	a.settingsTab = "general"
-	a.settingsMsg = ""
-	a.settingsErr = false
-	a.settingsOpen = true
+	a.loadSettingsSignals()
+	a.settingsTab.Set("general")
+	a.settingsMsg.Set("")
+	a.settingsErr.Set(false)
+	a.settingsBusy.Set(false)
+	a.settingsOpen.Set(true)
 }
 
 // CloseSettings closes the settings dialog.
-func (a *App) CloseSettings() { a.settingsOpen = false }
+func (a *App) CloseSettings() { a.settingsOpen.Set(false) }
 
 // SaveSettings validates and applies the settings.
 func (a *App) SaveSettings() {
-	if a.settingsBusy {
+	if a.settingsBusy.Peek() {
 		return
 	}
+	a.settings = a.settingsFromSignals()
 	c := a.settings
 	// A pasted secret often carries a trailing newline from the copy.
 	c.Secret = strings.TrimSpace(c.Secret)
 	if err := c.Validate(); err != nil {
-		a.settingsErr = true
-		a.settingsMsg = err.Error()
+		a.settingsErr.Set(true)
+		a.settingsMsg.Set(err.Error())
 		return
 	}
 	old := a.configCopy()
 	needRestart := c.Port != old.Port || c.Secret != old.Secret || c.Mode != old.Mode || c.Aria2 != old.Aria2
 	if err := a.saveConfig(c); err != nil {
-		a.settingsErr = true
-		a.settingsMsg = "保存失败：" + err.Error()
+		a.settingsErr.Set(true)
+		a.settingsMsg.Set("保存失败：" + err.Error())
 		return
 	}
 	a.applyThemeSource()
+	if c.Theme != old.Theme {
+		a.applyTheme()
+		a.bumpTheme()
+	}
 	_ = mygo.App.SetOpenAtLogin(c.AutoStart)
 
 	// Keep the dialog open and say what is happening; the settings only
 	// count once aria2 took them.
 	if !needRestart {
 		if cl := a.rpc(); cl != nil {
-			a.settingsBusy = true
-			a.settingsErr = false
-			a.settingsMsg = "正在应用设置…"
+			a.settingsBusy.Set(true)
+			a.settingsErr.Set(false)
+			a.settingsMsg.Set("正在应用设置…")
 			opts := c.GlobalOptions()
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				err := cl.ChangeGlobalOption(ctx, opts)
 				a.uiUpdate(func() {
-					a.settingsBusy = false
+					a.settingsBusy.Set(false)
 					if err != nil {
-						a.settingsErr = true
-						a.settingsMsg = "设置已保存，但应用到 aria2 失败：" + err.Error()
+						a.settingsErr.Set(true)
+						a.settingsMsg.Set("设置已保存，但应用到 aria2 失败：" + err.Error())
 						a.toastf("设置已保存，但应用失败：%v", err)
 						return
 					}
-					a.settingsOpen = false
-					a.settingsErr = false
-					a.settingsMsg = ""
+					a.settingsOpen.Set(false)
+					a.settingsErr.Set(false)
+					a.settingsMsg.Set("")
 					a.toastf("设置已保存并已生效")
 				})
 			}()
@@ -1203,9 +1418,9 @@ func (a *App) SaveSettings() {
 		}
 	}
 
-	a.settingsOpen = false
-	a.settingsErr = false
-	a.settingsMsg = ""
+	a.settingsOpen.Set(false)
+	a.settingsErr.Set(false)
+	a.settingsMsg.Set("")
 	if needRestart {
 		a.RestartConnection()
 		a.toastf("设置已保存，正在重新连接 aria2")
@@ -1254,14 +1469,16 @@ func (a *App) RestoreDefaultSettings() {
 	def.SessionFile, def.LogFile, def.HistoryFile = s.SessionFile, s.LogFile, s.HistoryFile
 	def.RecentDirs = s.RecentDirs
 	a.settings = def
-	a.settingsErr = false
-	a.settingsMsg = "已恢复默认设置，保存后生效"
+	a.loadSettingsSignals()
+	a.settingsErr.Set(false)
+	a.settingsMsg.Set("已恢复默认设置，保存后生效")
 }
 
 func (a *App) saveConfig(c Config) error {
-	c.SplitPercent = a.splitPct
+	c.SplitPercent = a.splitPct.Peek()
 	a.setConfig(c)
 	a.showPane = c.ShowDetail
+	a.bump()
 	return c.Save(a.cfgPath)
 }
 
@@ -1288,9 +1505,9 @@ func (a *App) RestartConnection() {
 
 // TestConnection tests the port and secret in the settings form.
 func (a *App) TestConnection() {
-	c := a.settings
-	a.settingsErr = false
-	a.settingsMsg = "正在连接…"
+	c := a.settingsFromSignals()
+	a.settingsErr.Set(false)
+	a.settingsMsg.Set("正在连接…")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
@@ -1298,11 +1515,11 @@ func (a *App) TestConnection() {
 		v, err := cl.Version(ctx)
 		a.uiUpdate(func() {
 			if err != nil {
-				a.settingsErr = true
-				a.settingsMsg = "连接失败：" + err.Error()
+				a.settingsErr.Set(true)
+				a.settingsMsg.Set("连接失败：" + err.Error())
 				return
 			}
-			a.settingsMsg = "连接成功 · aria2 " + v.Version
+			a.settingsMsg.Set("连接成功 · aria2 " + v.Version)
 		})
 	}()
 }
@@ -1322,7 +1539,10 @@ func (a *App) ChooseSettingsDir() {
 			return
 		}
 		if len(paths) > 0 {
-			a.uiUpdate(func() { a.settings.DownloadDir = paths[0] })
+			a.uiUpdate(func() {
+				a.settings.DownloadDir = paths[0]
+				a.settingsS.DownloadDir.Set(paths[0])
+			})
 		}
 	}()
 }
@@ -1365,21 +1585,14 @@ func (a *App) SetShowDetail(v bool) {
 	cfg := a.configCopy()
 	cfg.ShowDetail = v
 	a.setConfig(cfg)
-	a.Redraw()
-}
-
-// Redraw requests a new frame.
-func (a *App) Redraw() {
-	if a.win != nil && !a.win.IsDestroyed() {
-		a.win.Invalidate()
-	}
+	a.bump()
 }
 
 // SaveState writes the configuration and history.
 func (a *App) SaveState() {
 	cfg := a.configCopy()
 	cfg.ShowDetail = a.showPane
-	cfg.SplitPercent = a.splitPct
+	cfg.SplitPercent = a.splitPct.Peek()
 	a.setConfig(cfg)
 	_ = cfg.Save(a.cfgPath)
 	a.hist.Save()

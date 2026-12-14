@@ -11,6 +11,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Checksum algorithms offered in the detail pane.
@@ -87,7 +89,7 @@ func (a *App) checksumState(gid string) *ChecksumState {
 	}
 	st := a.checks[gid]
 	if st == nil {
-		st = &ChecksumState{Algo: "SHA-256"}
+		st = &ChecksumState{Algo: "SHA-256", AlgoSig: ui.NewSignal("SHA-256"), ExpectedSig: ui.NewSignal("")}
 		a.checks[gid] = st
 	}
 	return st
@@ -97,6 +99,9 @@ func (a *App) checksumState(gid string) *ChecksumState {
 // compares it with the value in the checksum panel.
 func (a *App) VerifyChecksum(t *Task) {
 	st := a.checksumState(t.GID)
+	st.Algo = st.AlgoSig.Peek()
+	st.Expected = st.ExpectedSig.Peek()
+	defer a.bumpChecksums()
 	size, _, ok := checksumAlgorithm(st.Algo)
 	if !ok {
 		st.Err = "不支持的校验算法"
@@ -137,6 +142,7 @@ func (a *App) VerifyChecksum(t *Task) {
 			st.Computing = false
 			if err != nil {
 				st.Err = "计算失败：" + err.Error()
+				a.bumpChecksums()
 				return
 			}
 			st.Computed = sum
@@ -145,6 +151,7 @@ func (a *App) VerifyChecksum(t *Task) {
 				st.Compared = true
 				st.Match = strings.EqualFold(sum, expected)
 			}
+			a.bumpChecksums()
 		})
 	}()
 }

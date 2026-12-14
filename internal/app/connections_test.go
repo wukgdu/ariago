@@ -85,8 +85,8 @@ func TestAddOptionsMinSplitFallsBack(t *testing.T) {
 func TestSettingsMinSplitPreset(t *testing.T) {
 	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
 	a := New(cfg, "")
-	a.settingsOpen = true
-	a.settingsTab = "speed"
+	a.settingsOpen.Set(true)
+	a.settingsTab.Set("speed")
 	tt := ui.NewTester(a.View, 1280, 800)
 	if err := tt.Click("极速 1M"); err != nil {
 		t.Fatal(err)
@@ -101,6 +101,7 @@ func TestAddDialogMinSplitPreset(t *testing.T) {
 	a := New(cfg, "")
 	a.OpenAdd()
 	a.add.Advanced = true
+	a.addS.Advanced.Set(true)
 	tt := ui.NewTester(a.View, 1280, 800)
 	if err := tt.Click("保守 20M"); err != nil {
 		t.Fatal(err)

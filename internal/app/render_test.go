@@ -60,10 +60,10 @@ func TestRenderSnapshot(t *testing.T) {
 			}
 		}
 	}
-	a.selected = "6f3a9c21"
+	a.selected.Set("6f3a9c21")
 	a.autoPicked = true
 	a.cfg.SplitPercent = 68
-	a.splitPct = 68
+	a.splitPct.Set(68)
 	a.showPane = true
 
 	if os.Getenv("ARIA_SHOT_MODE") == "dark" {
@@ -71,14 +71,16 @@ func TestRenderSnapshot(t *testing.T) {
 	}
 	switch os.Getenv("ARIA_SHOT_MODE") {
 	case "add":
-		a.addOpen = true
+		a.addOpen.Set(true)
 		a.add.URLs = "https://releases.ubuntu.com/24.04.1/ubuntu-24.04.1-desktop-amd64.iso\nhttps://mirrors.aliyun.com/ubuntu-releases/24.04.1/ubuntu-24.04.1-desktop-amd64.iso"
 		a.add.Out = "ubuntu-24.04.1-desktop-amd64.iso"
 		a.add.Speed = "5M"
 		a.add.Mirror = true
+		a.loadAddSignals()
 	case "add-advanced":
-		a.addOpen = true
+		a.addOpen.Set(true)
 		a.add.Advanced = true
+		a.addS.Advanced.Set(true)
 		a.add.URLs = "https://example.com/file.zip"
 		a.add.Referer = "https://example.com/"
 		a.add.Cookie = "session=abc"
@@ -86,31 +88,33 @@ func TestRenderSnapshot(t *testing.T) {
 		a.add.Proxy = "http://127.0.0.1:7890"
 		a.add.User = "user"
 		a.add.Pass = "pass"
+		a.loadAddSignals()
 	case "settings":
-		a.settingsOpen = true
-		a.settingsTab = "connection"
-		a.settingsMsg = "连接成功 · aria2 1.37.0"
+		a.settingsOpen.Set(true)
+		a.settingsTab.Set("connection")
+		a.settingsMsg.Set("连接成功 · aria2 1.37.0")
 	case "settings-about":
-		a.settingsOpen = true
-		a.settingsTab = "about"
+		a.settingsOpen.Set(true)
+		a.settingsTab.Set("about")
 	case "settings-general":
-		a.settingsOpen = true
-		a.settingsTab = "general"
+		a.settingsOpen.Set(true)
+		a.settingsTab.Set("general")
 	case "settings-speed":
-		a.settingsOpen = true
-		a.settingsTab = "speed"
+		a.settingsOpen.Set(true)
+		a.settingsTab.Set("speed")
 	case "settings-advanced":
-		a.settingsOpen = true
-		a.settingsTab = "advanced"
+		a.settingsOpen.Set(true)
+		a.settingsTab.Set("advanced")
 	case "confirm":
-		a.selected = "6f3a9c21"
+		a.selected.Set("6f3a9c21")
 		a.sel.Clear()
-		a.sel.Add(a.selected)
+		a.sel.Add(a.selected.Peek())
 		a.RemoveSelected()
 	case "checksum":
-		a.selected = "0c1d2e3f"
+		a.selected.Set("0c1d2e3f")
 		st := a.checksumState("0c1d2e3f")
 		st.Expected = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+		st.ExpectedSig.Set(st.Expected)
 		st.Computed = st.Expected
 		st.HasResult = true
 		st.Compared = true
@@ -118,7 +122,7 @@ func TestRenderSnapshot(t *testing.T) {
 	case "empty":
 		a.tasks = nil
 		a.byGID = map[string]*Task{}
-		a.selected = ""
+		a.selected.Set("")
 	}
 
 	h := 800

@@ -117,7 +117,7 @@ func TestRetryReplacesOldEntry(t *testing.T) {
 	}
 	a.tasks = append(a.tasks, task)
 	a.byGID[task.GID] = task
-	a.selected = task.GID
+	a.selected.Set(task.GID)
 	a.hist.Record(HistoryEntry{GID: "old", Name: "file.iso", Status: "error"})
 
 	a.RetrySelected()
@@ -219,7 +219,7 @@ func TestRetryKeepsCompletedTask(t *testing.T) {
 	}
 	a.tasks = append(a.tasks, task)
 	a.byGID[task.GID] = task
-	a.selected = task.GID
+	a.selected.Set(task.GID)
 	a.hist.Record(HistoryEntry{GID: "old", Name: "file.iso", Status: "complete"})
 
 	a.RetrySelected()

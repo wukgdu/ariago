@@ -22,7 +22,7 @@ func TestMultiSelectBar(t *testing.T) {
 	}
 
 	a := newApp()
-	a.selected = "g1"
+	a.selected.Set("g1")
 	a.sel.Add("g1")
 	a.sel.Add("g2")
 	if tt := ui.NewTester(a.View, 1280, 800); !tt.HasText("已选 2 项") {
@@ -30,7 +30,7 @@ func TestMultiSelectBar(t *testing.T) {
 	}
 
 	b := newApp()
-	b.selected = "g1"
+	b.selected.Set("g1")
 	b.sel.Add("g1")
 	if tt := ui.NewTester(b.View, 1280, 800); tt.HasText("已选 1 项") {
 		t.Fatal("a single selection should not show the batch bar")
@@ -47,7 +47,7 @@ func TestApplyDropsStaleSelection(t *testing.T) {
 	}
 	a.apply(Snapshot{Tasks: []*Task{mk("1", "a.iso"), mk("2", "b.iso")}})
 
-	a.selected = "2"
+	a.selected.Set("2")
 	a.sel.Clear()
 	a.sel.Add("2")
 
@@ -57,9 +57,9 @@ func TestApplyDropsStaleSelection(t *testing.T) {
 		t.Fatal("the removed task is still selected")
 	}
 	if a.sel.Len() != 1 || !a.sel.Has("1") {
-		t.Fatalf("selection = %v, want just the first task", a.sel.All())
+		t.Fatalf("selection = %v, want just the first task", a.sel.Keys())
 	}
-	if a.selected != "1" {
-		t.Fatalf("selected = %q, want the first task", a.selected)
+	if a.selected.Peek() != "1" {
+		t.Fatalf("selected = %q, want the first task", a.selected.Peek())
 	}
 }

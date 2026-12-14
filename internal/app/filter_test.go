@@ -16,7 +16,7 @@ func TestClearFinishedShortcut(t *testing.T) {
 	a.tasks = append(a.tasks, task)
 	a.byGID[task.GID] = task
 
-	a.filter = FilterComplete
+	a.filter.Set(int(FilterComplete))
 	if tt := ui.NewTester(a.View, 1280, 800); !tt.HasText("清空已完成") {
 		t.Fatal("completed filter shows no clear button")
 	}

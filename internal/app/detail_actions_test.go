@@ -31,7 +31,7 @@ func TestDetailActionsByStatus(t *testing.T) {
 		}
 		a.tasks = append(a.tasks, task)
 		a.byGID[task.GID] = task
-		a.selected = task.GID
+		a.selected.Set(task.GID)
 
 		tt := ui.NewTester(a.View, 1280, 800)
 		for _, label := range c.want {

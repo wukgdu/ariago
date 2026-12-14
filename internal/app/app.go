@@ -210,6 +210,11 @@ type ChecksumState struct {
 	Compared  bool
 	Match     bool
 	Seq       int
+
+	// AlgoSig and ExpectedSig are what the widgets edit; the fields above
+	// stay what the checksum code works with.
+	AlgoSig     *ui.Signal[string]
+	ExpectedSig *ui.Signal[string]
 }
 
 type Snapshot struct {
@@ -241,41 +246,49 @@ type App struct {
 	seen      map[string]string
 	recorded  map[string]bool
 	checks    map[string]*ChecksumState
-	selected  string
-	cursor    int
-	sel       ui.Selection[string]
-	list      ui.ListState
-	reveal    string // GID of a task to show after adding it
 
-	filter     Filter
-	query      string
-	search     ui.Handle
-	sortMode   SortMode
-	sortLabel  string
-	sortDesc   bool
-	splitPct   float32
-	showPane   bool
-	autoPicked bool
+	// rev wakes what the view shows of the app's plain state: the task
+	// list, the connection, and the forms.
+	rev         *ui.Signal[int]
+	selected    *ui.Signal[string]
+	sel         *ui.Set[string]
+	reveal      *ui.Signal[string] // GID of a task to show after adding it
+	listEl      *ui.ListElement[*Task, string]
+	listScroll  *ui.ScrollState
+	filter      *ui.Signal[int]
+	query       *ui.Signal[string]
+	searchEl    ui.Element
+	sortLabel   *ui.Signal[string]
+	sortDesc    *ui.Signal[bool]
+	splitPct    *ui.Signal[float32]
+	showPane    bool
+	autoPicked  bool
+	themeSeq    *ui.Signal[int]
+	checksumRev *ui.Signal[int]
 
-	addOpen      bool
+	addOpen      *ui.Signal[bool]
 	add          AddForm
+	addS         addSignals
+	addErr       *ui.Signal[string]
 	editGID      string // task being edited and resumed, not a new one
-	settingsOpen bool
-	settingsTab  string
+	settingsOpen *ui.Signal[bool]
+	settingsTab  *ui.Signal[string]
 	settings     Config
-	settingsMsg  string
-	settingsErr  bool
-	settingsBusy bool
+	settingsS    settingsSignals
+	settingsMsg  *ui.Signal[string]
+	settingsErr  *ui.Signal[bool]
+	settingsBusy *ui.Signal[bool]
 
-	confirmOpen        bool
+	confirmOpen        *ui.Signal[bool]
 	confirmTitle       string
 	confirmBody        string
 	confirmAction      func()
 	confirmDanger      bool
 	confirmShowFiles   bool
-	confirmRemoveFiles bool
+	confirmRemoveFiles *ui.Signal[bool]
 
 	toast    string
+	toastSeq *ui.Signal[int]
 	quitting bool
 	tray     *mygo.Tray
 
@@ -286,33 +299,70 @@ type App struct {
 // New creates the app.
 func New(cfg Config, cfgPath string) *App {
 	a := &App{
-		cfg:       cfg,
-		cfgPath:   cfgPath,
-		hist:      LoadHistory(cfg.HistoryFile, cfg.HistoryLimit),
-		filter:    FilterAll,
-		splitPct:  cfg.SplitPercent,
-		showPane:  cfg.ShowDetail,
-		byGID:     map[string]*Task{},
-		firstSeen: map[string]time.Time{},
-		speedHist: map[string][]int64{},
-		seen:      map[string]string{},
-		recorded:  map[string]bool{},
-		checks:    map[string]*ChecksumState{},
-		sortLabel: cfg.Sort,
-		sortMode:  sortModeOf(cfg.Sort),
-		sortDesc:  cfg.SortDesc,
+		cfg:                cfg,
+		cfgPath:            cfgPath,
+		hist:               LoadHistory(cfg.HistoryFile, cfg.HistoryLimit),
+		showPane:           cfg.ShowDetail,
+		byGID:              map[string]*Task{},
+		firstSeen:          map[string]time.Time{},
+		speedHist:          map[string][]int64{},
+		seen:               map[string]string{},
+		recorded:           map[string]bool{},
+		checks:             map[string]*ChecksumState{},
+		rev:                ui.NewSignal(0),
+		selected:           ui.NewSignal(""),
+		sel:                ui.NewSet[string](),
+		reveal:             ui.NewSignal(""),
+		listScroll:         ui.NewScrollState(),
+		filter:             ui.NewSignal(int(FilterAll)),
+		query:              ui.NewSignal(""),
+		sortLabel:          ui.NewSignal(cfg.Sort),
+		sortDesc:           ui.NewSignal(cfg.SortDesc),
+		splitPct:           ui.NewSignal(cfg.SplitPercent),
+		themeSeq:           ui.NewSignal(0),
+		checksumRev:        ui.NewSignal(0),
+		addOpen:            ui.NewSignal(false),
+		addErr:             ui.NewSignal(""),
+		settingsOpen:       ui.NewSignal(false),
+		settingsTab:        ui.NewSignal("general"),
+		settingsMsg:        ui.NewSignal(""),
+		settingsErr:        ui.NewSignal(false),
+		settingsBusy:       ui.NewSignal(false),
+		confirmOpen:        ui.NewSignal(false),
+		confirmRemoveFiles: ui.NewSignal(false),
+		toastSeq:           ui.NewSignal(0),
 	}
 	a.add = a.newAddForm()
 	a.settings = cfg
-	a.settingsTab = "general"
+	a.loadAddSignals()
+	a.loadSettingsSignals()
 	a.ensureSelection()
 	return a
+}
+
+// bump wakes the parts of the view that show the app's plain state.
+func (a *App) bump() {
+	a.rev.Set(a.rev.Peek() + 1)
+}
+
+func (a *App) bumpChecksums() {
+	a.checksumRev.Set(a.checksumRev.Peek() + 1)
+}
+
+func (a *App) bumpTheme() {
+	a.themeSeq.Set(a.themeSeq.Peek() + 1)
 }
 
 // Attach gives the app its window and starts connecting.
 func (a *App) Attach(win *mygo.Window) {
 	a.win = win
 	a.ctx, a.cancel = context.WithCancel(context.Background())
+	mygo.Theme.OnUpdated(func() {
+		a.uiUpdate(func() {
+			a.applyTheme()
+			a.themeSeq.Set(a.themeSeq.Peek() + 1)
+		})
+	})
 	go a.connectLoop(a.ctx)
 }
 
@@ -585,8 +635,12 @@ func (a *App) apply(snap Snapshot) {
 				t.AddedAt = now
 			}
 		}
-		if prev := a.byGID[t.GID]; prev != nil && prev.Missing {
-			t.Missing = true
+		if prev := a.byGID[t.GID]; prev != nil {
+			if prev.Missing {
+				t.Missing = true
+			}
+			*prev = *t
+			t = prev
 		}
 		tasks = append(tasks, t)
 		byGID[t.GID] = t
@@ -614,8 +668,12 @@ func (a *App) apply(snap Snapshot) {
 		if e.Status != "complete" {
 			t.Completed = 0
 		}
-		if prev := a.byGID[t.GID]; prev != nil && prev.Missing {
-			t.Missing = true
+		if prev := a.byGID[t.GID]; prev != nil {
+			if prev.Missing {
+				t.Missing = true
+			}
+			*prev = *t
+			t = prev
 		}
 		tasks = append(tasks, t)
 		byGID[e.GID] = t
@@ -625,9 +683,9 @@ func (a *App) apply(snap Snapshot) {
 
 	// A removed or filtered task must not stay in the selection: the list
 	// bar counts its keys, so a stale gid would show one task too many.
-	for gid := range a.sel.All() {
+	for _, gid := range a.sel.Keys() {
 		if _, ok := byGID[gid]; !ok {
-			a.sel.Remove(gid)
+			a.sel.Delete(gid)
 		}
 	}
 
@@ -701,6 +759,7 @@ func (a *App) apply(snap Snapshot) {
 	}
 	a.ensureSelection()
 	a.syncWindowProgress()
+	a.bump()
 }
 
 // markMissingFiles flags completed downloads whose file no longer exists
@@ -729,10 +788,12 @@ func (a *App) pushSpeed(gid string, speed int64) {
 }
 
 func (a *App) visibleTasks() []*Task {
-	q := strings.ToLower(strings.TrimSpace(a.query))
+	a.rev.Get()
+	q := strings.ToLower(strings.TrimSpace(a.query.Get()))
+	filter := a.filter.Get()
 	out := make([]*Task, 0, len(a.tasks))
 	for _, t := range a.tasks {
-		if !a.matchesFilter(t) {
+		if !a.matchesFilter(t, filter) {
 			continue
 		}
 		if q != "" {
@@ -743,8 +804,9 @@ func (a *App) visibleTasks() []*Task {
 		}
 		out = append(out, t)
 	}
+	sortMode := sortModeOf(a.sortLabel.Get())
 	var less func(i, j int) bool
-	switch a.sortMode {
+	switch sortMode {
 	case SortName:
 		less = func(i, j int) bool {
 			return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
@@ -763,7 +825,7 @@ func (a *App) visibleTasks() []*Task {
 		})
 	}
 	if less != nil {
-		desc := a.sortDesc
+		desc := a.sortDesc.Get()
 		sort.SliceStable(out, func(i, j int) bool {
 			if desc {
 				return less(j, i)
@@ -791,8 +853,8 @@ func statusRank(s string) int {
 	}
 }
 
-func (a *App) matchesFilter(t *Task) bool {
-	switch a.filter {
+func (a *App) matchesFilter(t *Task, filter int) bool {
+	switch Filter(filter) {
 	case FilterDownloading:
 		return t.Status == "active"
 	case FilterWaiting:
@@ -829,43 +891,41 @@ func (a *App) counts() (all, active, waiting, paused, complete, failed int) {
 
 func (a *App) ensureSelection() {
 	if len(a.tasks) == 0 {
-		a.selected = ""
-		a.cursor = -1
+		a.selected.Set("")
 		a.autoPicked = false
 		return
 	}
-	if a.selected != "" {
-		if _, ok := a.byGID[a.selected]; ok {
+	if gid := a.selected.Peek(); gid != "" {
+		if _, ok := a.byGID[gid]; ok {
 			return
 		}
-		a.selected = ""
+		a.selected.Set("")
 	}
-	if a.selected == "" {
-		visible := a.visibleTasks()
-		if len(visible) > 0 {
-			a.selected = visible[0].GID
-			a.autoPicked = true
-			if !a.sel.Has(a.selected) {
-				a.sel.Add(a.selected)
-			}
-			return
+	visible := a.visibleTasks()
+	if len(visible) > 0 {
+		gid := visible[0].GID
+		a.selected.Set(gid)
+		a.autoPicked = true
+		if !a.sel.Has(gid) {
+			a.sel.Add(gid)
 		}
+		return
 	}
-	a.selected = ""
-	a.cursor = -1
+	a.selected.Set("")
 }
 
 func (a *App) selectedTask() *Task {
-	if a.selected == "" {
+	gid := a.selected.Peek()
+	if gid == "" {
 		return nil
 	}
-	return a.byGID[a.selected]
+	return a.byGID[gid]
 }
 
 func (a *App) selectedTasks() []*Task {
 	if a.sel.Len() > 0 {
 		var out []*Task
-		for gid := range a.sel.All() {
+		for _, gid := range a.sel.Keys() {
 			if t, ok := a.byGID[gid]; ok {
 				out = append(out, t)
 			}
@@ -883,7 +943,10 @@ func (a *App) uiUpdate(fn func()) {
 	if w == nil || w.IsDestroyed() {
 		return
 	}
-	w.Update(fn)
+	w.Update(func() {
+		fn()
+		a.bump()
+	})
 }
 
 // RefreshNow asks for an immediate poll.
@@ -951,9 +1014,9 @@ func (a *App) notify(t *Task, ok bool) {
 			a.win.Focus()
 		}
 		a.uiUpdate(func() {
-			a.filter = FilterAll
-			a.query = ""
-			a.selected = gid
+			a.filter.Set(int(FilterAll))
+			a.query.Set("")
+			a.selected.Set(gid)
 			a.autoPicked = true
 		})
 	})
@@ -985,7 +1048,10 @@ func (a *App) syncWindowProgress() {
 
 func (a *App) toastf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	a.uiUpdate(func() { a.toast = msg })
+	a.uiUpdate(func() {
+		a.toast = msg
+		a.toastSeq.Set(a.toastSeq.Peek() + 1)
+	})
 }
 
 // Shutdown stops polling and the managed aria2.

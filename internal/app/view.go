@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,250 +13,345 @@ var sortLabels = []string{"默认顺序", "按名称", "按大小", "按进度",
 var filterLabels = []string{"全部", "下载中", "等待中", "已暂停", "已完成", "失败"}
 
 // View is the main window's view.
-func (a *App) View(c *ui.Context) {
-	a.applyTheme(c)
-	p := a.palette()
+func (a *App) View() {
+	a.applyTheme()
 
-	if a.toast != "" {
-		c.Toast(a.toast)
-		a.toast = ""
-	}
-
-	c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.search.Focus(c) })
-
-	root := ui.Column(c).Fill().Background(p.Window)
-	if files := root.DroppedFiles(); len(files) > 0 {
-		a.HandleDroppedFiles(files)
-	}
-	if root.FileDragOver() {
-		root.Border(2, p.Accent)
-	}
-	root.Children(func() {
-		a.header(c)
-		a.toolbar(c)
-		if a.showPane {
-			split := ui.SplitPercent(c, &a.splitPct, func() {
-				a.listPane(c)
-			}, func() {
-				a.detailPane(c)
-			}).Grow(1).SplitReset(68)
-			if split.Changed() {
-				a.cfg.SplitPercent = a.splitPct
-			}
-		} else {
-			a.listPane(c)
+	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
+		if a.searchEl.Valid() {
+			a.searchEl.Focus()
 		}
 	})
 
-	a.addDialog(c)
-	a.settingsDialog(c)
-	a.confirmDialog(c)
-	if !a.addOpen {
-		a.editGID = ""
-	}
+	// The palette is made from the app's theme, so a theme change makes the
+	// whole view anew while the signals it holds stay.
+	ui.DynamicOn(func() int { return a.themeSeq.Get() }, func(int) {
+		a.viewBody()
+	})
 }
 
-func (a *App) header(c *ui.Context) {
+func (a *App) viewBody() {
+	c := ui.Current()
+	dragOver := ui.NewSignal(false)
+	ui.Watch(func() int { return a.toastSeq.Get() }, func(_, _ int) {
+		if a.toast != "" {
+			c.Toast(a.toast)
+			a.toast = ""
+		}
+	})
 	p := a.palette()
-	ui.Column(c).FillWidth().Background(p.Card).Children(func() {
-		ui.Row(c).Height(54).FillWidth().PaddingX(20).Gap(10).AlignItems(ui.Center).Children(func() {
-			logo := ui.Row(c).Size(30, 30).Center().Radius(9).LinearGradient(ui.LinearGradient{
+	root := ui.Column().
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.Window),
+			s.BorderWidth(func() float32 {
+				if dragOver.Get() {
+					return 2
+				}
+				return 0
+			}),
+			s.BorderColor(p.Accent)).
+		OnFileDrop(func(files []string) { a.HandleDroppedFiles(files) }).
+		OnFileDragOver(func(over bool) { dragOver.Set(over) })
+	root.Children(func() {
+		a.header()
+		a.toolbar()
+		ui.Show(func() bool {
+			a.rev.Get()
+			return a.showPane
+		}, func() {
+			ui.SplitPercent(a.splitPct, func() {
+				a.listPane()
+			}, func() {
+				a.detailPane()
+			}).Reset(68).Style(s.Grow(1)).OnChange(func() {
+				c := a.configCopy()
+				c.SplitPercent = a.splitPct.Peek()
+				a.setConfig(c)
+			})
+		}, func() {
+			a.listPane()
+		})
+	})
+
+	a.addDialog()
+	a.settingsDialog()
+	a.confirmDialog()
+	ui.Watch(func() bool { return a.addOpen.Get() }, func(open, _ bool) {
+		if !open {
+			a.editGID = ""
+		}
+	})
+}
+
+// connVisual is the connection pill's look and label.
+func (a *App) connVisual(p Palette) (bg, fg s.Color, label string) {
+	bg, fg, label = p.AccentSoft, p.Accent, "正在连接…"
+	switch a.conn {
+	case ConnConnected:
+		label = "本机 · 127.0.0.1:" + fmt.Sprint(a.cfg.Port)
+	case ConnReconnecting:
+		bg, fg, label = p.WarningSoft, p.Warning, "正在重连…"
+	case ConnFailed:
+		bg, fg, label = p.DangerSoft, p.Danger, "连接失败"
+	}
+	return
+}
+
+func (a *App) header() {
+	p := a.palette()
+	ui.Column().Style(s.Width(s.Fill), s.Background(p.Card)).Children(func() {
+		ui.Row().Style(s.Height(54), s.Width(s.Fill), s.Padding(0, 20, 0, 20), s.Gap(10), s.Align(s.Center)).Children(func() {
+			logo := ui.Row().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center), s.Radius(9), ui.GradientFill(ui.LinearGradient{
 				Angle: 135,
 				Stops: []ui.GradientStop{
-					{Color: ui.Hex("#34D399"), At: 0},
-					{Color: ui.Hex("#10B981"), At: 0.55},
-					{Color: ui.Hex("#0D9488"), At: 1},
+					{Color: s.Hex("#34D399"), At: 0},
+					{Color: s.Hex("#10B981"), At: 0.55},
+					{Color: s.Hex("#0D9488"), At: 1},
 				},
-			})
+			}))
 			logo.Children(func() {
-				icon(c, iconArrowDown, 17, p.AccentText)
+				icon(iconArrowDown, 17, p.AccentText)
 			})
-			ui.Text(c, "AriaGo").FontSize(17).Bold().TextColor(p.Text)
-			ui.Text(c, aria2Label(a.rpcVersion())).FontSize(11).TextColor(p.Faint).Tooltip("来自本机 aria2 的版本")
+			ui.Text("AriaGo").Style(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(p.Text))
+			ui.Text(func() string {
+				a.rev.Get()
+				return aria2Label(a.rpcVersion())
+			}).Style(s.FontSize(11), s.TextColor(p.Faint)).Tooltip("来自本机 aria2 的版本")
 
-			ui.Spacer(c)
+			ui.Spacer()
 
-			connBg, connFg, dot := p.AccentSoft, p.Accent, p.Accent
-			label := "正在连接…"
-			switch a.conn {
-			case ConnConnected:
-				label = "本机 · 127.0.0.1:" + fmt.Sprint(a.cfg.Port)
-			case ConnReconnecting:
-				connBg, connFg, dot = p.WarningSoft, p.Warning, p.Warning
-				label = "正在重连…"
-			case ConnFailed:
-				connBg, connFg, dot = p.DangerSoft, p.Danger, p.Danger
-				label = "连接失败"
-			}
-			pill := ui.Row(c).Padding(4, 10).Radius(999).Background(connBg).Border(1, connFg.Alpha(0.25)).Gap(6).AlignItems(ui.Center)
+			pill := ui.Row().Style(s.Padding(4, 10), s.Radius(999), s.Gap(6), s.Align(s.Center),
+				s.Background(func() s.Color {
+					a.rev.Get()
+					bg, _, _ := a.connVisual(p)
+					return bg
+				}),
+				s.BorderWidth(1),
+				s.BorderColor(func() s.Color {
+					a.rev.Get()
+					_, fg, _ := a.connVisual(p)
+					return fg.Alpha(0.25)
+				}))
 			pill.OnClick(func() { a.OpenSettingsTab("connection") })
-			pill.Tooltip("RPC " + fmt.Sprintf("127.0.0.1:%d", a.cfg.Port))
+			pill.Tooltip(func() string {
+				a.rev.Get()
+				return "RPC " + fmt.Sprintf("127.0.0.1:%d", a.cfg.Port)
+			})
 			pill.Children(func() {
-				ui.Box(c).Size(7, 7).Radius(999).Background(dot)
-				ui.Text(c, label).FontSize(11).TextColor(connFg).SingleLine()
+				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(999), s.Background(func() s.Color {
+					a.rev.Get()
+					_, fg, _ := a.connVisual(p)
+					return fg
+				}))
+				ui.Text(func() string {
+					a.rev.Get()
+					_, _, label := a.connVisual(p)
+					return label
+				}).Style(s.FontSize(11), s.TextColor(func() s.Color {
+					a.rev.Get()
+					_, fg, _ := a.connVisual(p)
+					return fg
+				}), s.SingleLine(true))
 			})
 
-			down, up := a.activeSpeed()
-			ui.Textf(c, "↓ %s", speedOrDash(down)).FontSize(12).Bold().TextColor(p.Accent).
+			ui.Text(func() string {
+				a.rev.Get()
+				down, _ := a.activeSpeed()
+				return "↓ " + speedOrDash(down)
+			}).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(p.Accent)).
 				Tooltip("所有活动任务的实时总下载速度")
-			ui.Textf(c, "↑ %s", speedOrDash(up)).FontSize(12).Bold().TextColor(p.Sky).
+			ui.Text(func() string {
+				a.rev.Get()
+				_, up := a.activeSpeed()
+				return "↑ " + speedOrDash(up)
+			}).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(p.Sky)).
 				Tooltip("所有活动任务的实时总上传速度")
 		})
-		ui.Box(c).Height(1).FillWidth().Background(p.Border)
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
 	})
 }
 
-func (a *App) toolbar(c *ui.Context) {
+func (a *App) toolbar() {
 	p := a.palette()
-	ui.Row(c).Height(64).FillWidth().PaddingX(20).Gap(10).AlignItems(ui.Center).Background(p.Card).Children(func() {
-		ui.PrimaryButton(c, "＋  新建任务").Height(36).PaddingX(14).OnClick(a.OpenAdd)
-		ui.Button(c, "全部暂停").Height(36).OnClick(a.PauseAll)
-		ui.Button(c, "全部开始").Height(36).OnClick(a.ResumeAll)
+	ui.Row().Style(s.Height(64), s.Width(s.Fill), s.Padding(0, 20, 0, 20), s.Gap(10), s.Align(s.Center), s.Background(p.Card)).Children(func() {
+		ui.PrimaryButton("＋  新建任务").Style(s.Height(36), s.Padding(0, 14, 0, 14)).OnClick(a.OpenAdd)
+		ui.Button("全部暂停").Style(s.Height(36)).OnClick(a.PauseAll)
+		ui.Button("全部开始").Style(s.Height(36)).OnClick(a.ResumeAll)
 
-		ui.Row(c).Width(250).Height(36).PaddingX(10).Gap(6).AlignItems(ui.Center).
-			Background(p.Subtle).Border(1, p.Border).Radius(10).Children(func() {
-			icon(c, iconSearch, 14, p.Faint)
-			input := ui.TextInput(c, &a.query).Placeholder("搜索文件名或 URL").Grow(1).Height(30).
-				FontSize(12.5).PaddingX(0).Background(ui.Transparent).Border(0, ui.Transparent).
-				Label("搜索任务")
-			input.Bind(&a.search)
-			if input.Changed() {
-				a.pickFirstVisible()
-			}
-			if a.query != "" {
-				ui.Button(c, "✕").Width(20).Height(20).Padding(0).Background(ui.Transparent).
-					Border(0, ui.Transparent).TextColor(p.Faint).OnClick(func() {
-					a.uiUpdate(func() {
-						a.query = ""
+		ui.Row().Style(s.Width(250), s.Height(36), s.Padding(0, 10, 0, 10), s.Gap(6), s.Align(s.Center), s.Background(p.Subtle), s.BorderWidth(1), s.BorderColor(p.Border), s.Radius(10)).Children(func() {
+			icon(iconSearch, 14, p.Faint)
+			ui.TextInput(a.query).Placeholder("搜索文件名或 URL").
+				Style(s.Grow(1), s.Height(30), s.FontSize(12.5), s.Padding(0, 0, 0, 0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent)).
+				Label("搜索任务").
+				Ref(&a.searchEl).
+				OnChange(func() { a.pickFirstVisible() })
+			ui.Show(func() bool { return a.query.Get() != "" }, func() {
+				ui.Button("✕").Style(s.Width(20), s.Height(20), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent), s.TextColor(p.Faint)).OnClick(func() {
+					a.query.Set("")
+					a.pickFirstVisible()
+				})
+			})
+		})
+
+		ui.Spacer()
+
+		ui.Button("设置").Style(s.Height(36)).OnClick(a.OpenSettings)
+	})
+}
+
+func (a *App) filterBar() {
+	p := a.palette()
+	countText := func(i int) func() string {
+		return func() string {
+			a.rev.Get()
+			counts := []int{}
+			all, active, waiting, paused, complete, failed := a.counts()
+			counts = append(counts, all, active, waiting, paused, complete, failed)
+			return fmt.Sprintf("%s %d", filterLabels[i], counts[i])
+		}
+	}
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
+		ui.Row().Style(s.Height(42), s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(2), s.Height(30)).Children(func() {
+				for i := range filterLabels {
+					i := i
+					b := ui.Button(countText(i)).Style(s.Height(30), s.Padding(0, 10, 0, 10), s.Radius(7),
+						s.Background(func() s.Color {
+							if a.filter.Get() == i {
+								return p.AccentSoft
+							}
+							return s.Transparent
+						}),
+						s.TextColor(func() s.Color {
+							if a.filter.Get() == i {
+								return p.Accent
+							}
+							return p.Muted
+						}))
+					b.OnClick(func() {
+						a.filter.Set(i)
 						a.pickFirstVisible()
 					})
-				})
-			}
-		})
-
-		ui.Spacer(c)
-
-		ui.Button(c, "设置").Height(36).OnClick(a.OpenSettings)
-	})
-}
-
-func (a *App) filterBar(c *ui.Context) {
-	p := a.palette()
-	all, active, waiting, paused, complete, failed := a.counts()
-	labels := []string{
-		fmt.Sprintf("%s %d", filterLabels[0], all),
-		fmt.Sprintf("%s %d", filterLabels[1], active),
-		fmt.Sprintf("%s %d", filterLabels[2], waiting),
-		fmt.Sprintf("%s %d", filterLabels[3], paused),
-		fmt.Sprintf("%s %d", filterLabels[4], complete),
-		fmt.Sprintf("%s %d", filterLabels[5], failed),
-	}
-	ui.Column(c).FillWidth().Children(func() {
-		ui.Box(c).Height(1).FillWidth().Background(p.Border)
-		ui.Row(c).Height(42).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			f := int(a.filter)
-			if ui.Segmented(c, &f, labels...).Height(30).Changed() {
-				a.filter = Filter(f)
-				a.pickFirstVisible()
-			}
-			if a.filter == FilterComplete && complete > 0 {
-				ui.Button(c, "清空已完成").Height(30).OnClick(a.ClearFinished)
-			}
-			ui.Spacer(c)
-			ui.Textf(c, "队列 %d / %d", active+waiting, a.cfg.MaxConcurrent).FontSize(10.5).TextColor(p.Muted)
-			if ui.Select(c, &a.sortLabel, sortLabels).Width(110).Height(30).Changed() {
-				a.setSort(a.sortLabel, a.sortDesc)
-			}
-			if a.sortMode != SortDefault {
-				label, tip := "↑", "升序，点击切换为降序"
-				if a.sortDesc {
-					label, tip = "↓", "降序，点击切换为升序"
 				}
-				ui.Button(c, label).Width(30).Height(30).Padding(0).Tooltip(tip).OnClick(func() {
-					a.setSort(a.sortLabel, !a.sortDesc)
+			})
+			ui.Show(func() bool {
+				a.rev.Get()
+				complete := 0
+				for _, t := range a.tasks {
+					if t.Status == "complete" {
+						complete++
+					}
+				}
+				return a.filter.Get() == int(FilterComplete) && complete > 0
+			}, func() {
+				ui.Button("清空已完成").Style(s.Height(30)).OnClick(a.ClearFinished)
+			})
+			ui.Spacer()
+			ui.Text(func() string {
+				a.rev.Get()
+				_, active, waiting, _, _, _ := a.counts()
+				return fmt.Sprintf("队列 %d / %d", active+waiting, a.cfg.MaxConcurrent)
+			}).Style(s.FontSize(10.5), s.TextColor(p.Muted))
+			ui.Select(a.sortLabel, sortLabels).Style(s.Width(110), s.Height(30)).OnChange(func() {
+				a.setSort(a.sortLabel.Peek(), a.sortDesc.Peek())
+			})
+			ui.Show(func() bool {
+				a.rev.Get()
+				return sortModeOf(a.sortLabel.Get()) != SortDefault
+			}, func() {
+				tip := func() string {
+					if a.sortDesc.Get() {
+						return "降序，点击切换为升序"
+					}
+					return "升序，点击切换为降序"
+				}
+				ui.Button(func() string {
+					if a.sortDesc.Get() {
+						return "↓"
+					}
+					return "↑"
+				}).Style(s.Width(30), s.Height(30), s.Padding(0)).Tooltip(tip).OnClick(func() {
+					a.setSort(a.sortLabel.Peek(), !a.sortDesc.Peek())
 				})
-			}
+			})
 		})
 	})
 }
 
-func (a *App) listPane(c *ui.Context) {
+func (a *App) listPane() {
 	p := a.palette()
-	ui.Column(c).Fill().Background(p.Window).Padding(12, 16, 6, 16).Gap(6).Children(func() {
-		if a.conn != ConnConnected {
-			a.connBanner(c)
-		}
-		visible := a.visibleTasks()
-		width, _ := c.Size()
-		compact := width < 1140
-
-		// The scroll bar overlays the list's right edge, so leave it a
-		// gutter while the rows overflow.
-		scrolls := a.listScrolls(len(visible))
-
-		a.listHeader(c, compact, scrolls)
-
-		if len(visible) == 0 {
-			a.emptyState(c)
-			a.filterBar(c)
-			return
-		}
-
-		if idx := indexOfTask(visible, a.selected); idx >= 0 {
-			a.cursor = idx
-		} else {
-			a.cursor = -1
-		}
-		if a.sel.Len() == 0 && a.selected != "" && a.byGID[a.selected] != nil {
-			a.sel.Add(a.selected)
-		}
-		a.list.Selected = &a.cursor
-		a.list.Selection = &a.sel
-		a.list.Key = func(i int) any { return visible[i].GID }
-		a.list.Label = func(i int) string { return visible[i].Name }
-
-		list := ui.List(c, &a.list, len(visible)).Grow(1).GapY(6)
-		if scrolls {
-			list.Padding(0, scrollbarGutter, 0, 0)
-		}
-		list.Rows(func(row ui.ListRow) {
-			a.taskRow(c, visible[row.Index], row, compact)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.Window), s.Padding(12, 16, 6, 16), s.Gap(6)).Children(func() {
+		ui.Show(func() bool {
+			a.rev.Get()
+			return a.conn != ConnConnected
+		}, func() {
+			a.connBanner()
 		})
-		if a.reveal != "" {
-			if idx := indexOfTask(visible, a.reveal); idx >= 0 {
-				gid := a.reveal
-				a.selected = gid
-				a.cursor = idx
+		c := ui.Current()
+		ui.DynamicOn(func() bool {
+			return c.Size().Get().Width < 1140
+		}, func(compact bool) {
+			a.listContent(compact)
+		})
+	})
+}
+
+func (a *App) listContent(compact bool) {
+	p := a.palette()
+	visible := ui.NewMemoFunc(func() []*Task { return a.visibleTasks() }, func(a, b []*Task) bool { return false })
+	scrolls := true
+	a.listHeader(compact, scrolls)
+	ui.Show(func() bool { return len(visible.Get()) == 0 }, func() {
+		a.emptyState()
+		a.filterBar()
+	}, func() {
+		list := ui.List(visible, func(t *Task) string { return t.GID }, func(t *Task, lr ui.ListRow) {
+			a.taskRow(t, lr, compact)
+		})
+		list.TrackScroll(a.listScroll)
+		list.Style(s.Grow(1), s.GapY(6), s.Padding(func() s.Edges {
+			if a.listScroll.MaxY() > 0 {
+				return s.Pad(0, scrollbarGutter, 0, 0)
+			}
+			return s.Pad(0)
+		})).
+			Select(a.selected).
+			SelectMany(a.sel).
+			RowLabel(func(t *Task) string { return t.Name })
+		list.OnActivate(func(t *Task) {
+			a.selected.Set(t.GID)
+			a.sel.Clear()
+			a.sel.Add(t.GID)
+			a.OpenSelected()
+		})
+		a.listEl = list
+		ui.Watch(func() int { return a.rev.Get() }, func(_, _ int) {
+			gid := a.reveal.Peek()
+			if gid == "" || a.listEl == nil {
+				return
+			}
+			vs := a.visibleTasks()
+			if idx := indexOfTask(vs, gid); idx >= 0 {
+				a.selected.Set(gid)
 				a.autoPicked = true
 				a.sel.Clear()
 				a.sel.Add(gid)
-				a.list.ScrollTo(idx, ui.Start)
-				a.reveal = ""
+				a.listEl.ScrollTo(idx, s.Start)
+				a.reveal.Set("")
 			}
-		}
-		if list.Changed() {
-			if a.cursor >= 0 && a.cursor < len(visible) {
-				a.selected = visible[a.cursor].GID
-				a.autoPicked = true
-			}
-		}
-		if list.Submitted() {
-			a.OpenSelected()
-		}
+		})
 
-		if n := a.sel.Len(); n > 1 {
-			ui.Row(c).Height(34).FillWidth().PaddingX(10).Gap(6).AlignItems(ui.Center).
-				Background(p.AccentSoft).Radius(9).Children(func() {
-				ui.Textf(c, "已选 %d 项", n).FontSize(11.5).Bold().TextColor(p.Accent)
-				ui.Spacer(c)
-				ui.Button(c, "暂停").Height(26).OnClick(a.PauseSelected)
-				ui.Button(c, "继续").Height(26).OnClick(a.ResumeSelected)
-				ui.Button(c, "移除").Height(26).TextColor(p.Danger).
-					Border(1, p.Danger.Alpha(0.35)).OnClick(a.RemoveSelected)
+		ui.Show(func() bool { return a.sel.Len() > 1 }, func() {
+			ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 10, 0, 10), s.Gap(6), s.Align(s.Center), s.Background(p.AccentSoft), s.Radius(9)).Children(func() {
+				p := a.palette()
+				ui.Text(func() string { return fmt.Sprintf("已选 %d 项", a.sel.Len()) }).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(p.Accent))
+				ui.Spacer()
+				ui.Button("暂停").Style(s.Height(26)).OnClick(a.PauseSelected)
+				ui.Button("继续").Style(s.Height(26)).OnClick(a.ResumeSelected)
+				ui.Button("移除").Style(s.Height(26), s.TextColor(p.Danger), s.BorderWidth(1), s.BorderColor(p.Danger.Alpha(0.35))).OnClick(a.RemoveSelected)
 			})
-		}
+		})
 
-		a.filterBar(c)
+		a.filterBar()
 	})
 }
 
@@ -263,86 +359,99 @@ func (a *App) listPane(c *ui.Context) {
 // right edge: a 6 DIP thumb with 3 DIPs on either side.
 const scrollbarGutter float32 = 12
 
-// listScrolls reports whether the list overflowed in the last frame, so
-// this one leaves the scroll bar its gutter instead of running the rows
-// under it.
-func (a *App) listScrolls(n int) bool {
-	if n == 0 {
-		return false
-	}
-	first, last := a.list.Visible()
-	if last < first {
-		// Not laid out yet: the next frame knows.
-		return false
-	}
-	return first > 0 || !a.list.AtEnd()
-}
-
-func (a *App) listHeader(c *ui.Context, compact, scrolls bool) {
+func (a *App) listHeader(compact, scrolls bool) {
 	p := a.palette()
 	right := float32(10)
 	if scrolls {
 		right += scrollbarGutter
 	}
-	ui.Row(c).Height(28).FillWidth().Padding(0, right, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(34, 1)
-		ui.Text(c, "名称").FontSize(10.5).TextColor(p.Faint).Grow(1)
+	ui.Row().Style(s.Height(28), s.Width(s.Fill), s.Padding(0, right, 0, 10), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(34), s.Height(1))
+		ui.Text("名称").Style(s.FontSize(10.5), s.TextColor(p.Faint), s.Grow(1))
 		if !compact {
-			ui.Text(c, "大小").FontSize(10.5).TextColor(p.Faint).Width(70).TextAlign(ui.Center)
+			a.headerText("大小", 70)
 		}
-		ui.Text(c, "进度").FontSize(10.5).TextColor(p.Faint).Width(160).TextAlign(ui.Center)
-		ui.Text(c, "速度").FontSize(10.5).TextColor(p.Faint).Width(80).TextAlign(ui.Center)
+		ui.Text("进度").Style(s.FontSize(10.5), s.TextColor(p.Faint), s.Width(160), s.TextAlign(s.Center))
+		ui.Text("速度").Style(s.FontSize(10.5), s.TextColor(p.Faint), s.Width(80), s.TextAlign(s.Center))
 		if !compact {
-			ui.Text(c, "剩余").FontSize(10.5).TextColor(p.Faint).Width(56).TextAlign(ui.Center)
+			a.headerText("剩余", 56)
 		}
-		ui.Text(c, "状态").FontSize(10.5).TextColor(p.Faint).Width(60).TextAlign(ui.Center)
+		ui.Text("状态").Style(s.FontSize(10.5), s.TextColor(p.Faint), s.Width(60), s.TextAlign(s.Center))
 		// The rows leave a slot for the hover action before the menu.
-		ui.Box(c).Size(22, 1)
-		ui.Box(c).Size(20, 1)
+		ui.Box().Style(s.Width(22), s.Height(1))
+		ui.Box().Style(s.Width(20), s.Height(1))
 	})
 }
 
-func (a *App) emptyState(c *ui.Context) {
+func (a *App) headerText(label string, width float32) {
 	p := a.palette()
-	filtered := a.query != "" || a.filter != FilterAll
-	ui.Column(c).Grow(1).Center().Gap(10).Children(func() {
-		ui.Row(c).Size(64, 64).Center().Radius(999).Background(p.AccentSoft).Children(func() {
-			icon(c, iconArrowDown, 28, p.Accent)
+	ui.Text(label).Style(s.FontSize(10.5), s.TextColor(p.Faint), s.Width(width), s.TextAlign(s.Center))
+}
+
+func (a *App) emptyState() {
+	p := a.palette()
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(64), s.Height(64), s.Align(s.Center), s.Justify(s.Center), s.Radius(999), s.Background(p.AccentSoft)).Children(func() {
+			icon(iconArrowDown, 28, p.Accent)
 		})
-		if filtered {
-			ui.Text(c, "没有匹配的任务").FontSize(16).Bold().TextColor(p.Text)
-			ui.Text(c, "换个关键词，或者切换到全部任务").FontSize(12).TextColor(p.Muted)
-			ui.Button(c, "查看全部").OnClick(func() {
-				a.query = ""
-				a.filter = FilterAll
+		ui.Show(func() bool {
+			return a.query.Get() != "" || a.filter.Get() != int(FilterAll)
+		}, func() {
+			ui.Text("没有匹配的任务").Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(p.Text))
+			ui.Text("换个关键词，或者切换到全部任务").Style(s.FontSize(12), s.TextColor(p.Muted))
+			ui.Button("查看全部").OnClick(func() {
+				a.query.Set("")
+				a.filter.Set(int(FilterAll))
 				a.pickFirstVisible()
 			})
-		} else {
-			ui.Text(c, "还没有下载任务").FontSize(16).Bold().TextColor(p.Text)
-			ui.Text(c, "把链接或 Metalink 文件拖进来，或点击下面的按钮").FontSize(12).TextColor(p.Muted)
-			ui.PrimaryButton(c, "＋  新建任务").OnClick(a.OpenAdd)
-		}
+		}, func() {
+			ui.Text("还没有下载任务").Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(p.Text))
+			ui.Text("把链接或 Metalink 文件拖进来，或点击下面的按钮").Style(s.FontSize(12), s.TextColor(p.Muted))
+			ui.PrimaryButton("＋  新建任务").OnClick(a.OpenAdd)
+		})
 	})
 }
 
-func (a *App) connBanner(c *ui.Context) {
+func (a *App) connBanner() {
 	p := a.palette()
-	bg, fg := p.WarningSoft, p.Warning
-	text := "正在连接 aria2…"
-	if a.conn == ConnFailed {
-		bg, fg = p.DangerSoft, p.Danger
-		text = "无法连接 aria2，请确认已安装 aria2c"
-	} else if a.conn == ConnReconnecting {
-		text = "连接中断，正在重试…"
+	bg := func() s.Color {
+		a.rev.Get()
+		switch a.conn {
+		case ConnFailed:
+			return p.DangerSoft
+		case ConnReconnecting:
+			return p.WarningSoft
+		}
+		return p.WarningSoft
 	}
-	if a.connErr != "" {
-		text += "：" + a.connErr
+	fg := func() s.Color {
+		a.rev.Get()
+		if a.conn == ConnFailed {
+			return p.Danger
+		}
+		return p.Warning
 	}
-	ui.Row(c).Padding(8, 12).Radius(10).Background(bg).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(7, 7).Radius(999).Background(fg)
-		ui.Text(c, text).FontSize(11.5).TextColor(fg).SingleLine().Ellipsis("…").Grow(1).Tooltip(a.connErr)
-		ui.Button(c, "设置").Height(28).OnClick(func() { a.OpenSettingsTab("connection") })
-		ui.Button(c, "重试").Height(28).OnClick(a.Reconnect)
+	text := func() string {
+		a.rev.Get()
+		text := "正在连接 aria2…"
+		if a.conn == ConnFailed {
+			text = "无法连接 aria2，请确认已安装 aria2c"
+		} else if a.conn == ConnReconnecting {
+			text = "连接中断，正在重试…"
+		}
+		if a.connErr != "" {
+			text += "：" + a.connErr
+		}
+		return text
+	}
+	ui.Row().Style(s.Padding(8, 12), s.Radius(10), s.Background(bg), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(999), s.Background(fg))
+		ui.Text(text).Style(s.FontSize(11.5), s.TextColor(fg), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1)).Tooltip(func() string {
+			a.rev.Get()
+			return a.connErr
+		})
+		ui.Button("设置").Style(s.Height(28)).OnClick(func() { a.OpenSettingsTab("connection") })
+		ui.Button("重试").Style(s.Height(28)).OnClick(a.Reconnect)
 	})
 }
 
@@ -350,11 +459,22 @@ func (a *App) pickFirstVisible() {
 	a.sel.Clear()
 	visible := a.visibleTasks()
 	if len(visible) > 0 {
-		a.selected = visible[0].GID
+		a.selected.Set(visible[0].GID)
 		a.autoPicked = true
 	} else {
-		a.selected = ""
+		a.selected.Set("")
 	}
+}
+
+// focusRow makes a row the one actions act on, keeping a multiple
+// selection that already holds it.
+func (a *App) focusRow(gid string) {
+	a.selected.Set(gid)
+	if !a.sel.Has(gid) {
+		a.sel.Clear()
+		a.sel.Add(gid)
+	}
+	a.autoPicked = true
 }
 
 func indexOfTask(tasks []*Task, gid string) int {
@@ -386,13 +506,13 @@ func isSortLabel(label string) bool {
 
 // setSort applies a sort choice and keeps it for the next launch.
 func (a *App) setSort(label string, desc bool) {
-	a.sortLabel = label
-	a.sortMode = sortModeOf(label)
-	a.sortDesc = desc
+	a.sortLabel.Set(label)
+	a.sortDesc.Set(desc)
 	c := a.configCopy()
 	c.Sort = label
 	c.SortDesc = desc
 	a.setConfig(c)
+	a.bump()
 }
 
 func (a *App) activeSpeed() (down, up int64) {
@@ -419,9 +539,11 @@ func speedOrDash(n int64) string {
 	return FormatSpeed(n)
 }
 
-func (a *App) statusPill(c *ui.Context, t *Task) ui.Element {
-	p := a.palette()
-	fg, bg := p.Muted, p.Subtle
+func statusColors(p Palette, t *Task) (fg, bg s.Color) {
+	if t == nil {
+		return p.Muted, p.Subtle
+	}
+	fg, bg = p.Muted, p.Subtle
 	switch t.Status {
 	case "active":
 		fg, bg = p.Accent, p.AccentSoft
@@ -434,39 +556,76 @@ func (a *App) statusPill(c *ui.Context, t *Task) ui.Element {
 	case "error":
 		fg, bg = p.Danger, p.DangerSoft
 	}
-	return ui.Row(c).Width(60).Justify(ui.Center).Children(func() {
-		ui.Row(c).Padding(3, 9).Radius(999).Background(bg).Children(func() {
-			ui.Text(c, t.StatusLabel()).FontSize(11).TextColor(fg).SingleLine()
+	return
+}
+
+func (a *App) statusPill(get func() *Task) ui.Element {
+	p := a.palette()
+	return ui.Row().Style(s.Width(60), s.Justify(s.Center)).Children(func() {
+		ui.Row().Style(s.Padding(3, 9), s.Radius(999), s.Background(func() s.Color {
+			_, bg := statusColors(p, get())
+			return bg
+		})).Children(func() {
+			ui.Text(func() string {
+				t := get()
+				if t == nil {
+					return ""
+				}
+				return t.StatusLabel()
+			}).Style(s.FontSize(11), s.TextColor(func() s.Color {
+				fg, _ := statusColors(p, get())
+				return fg
+			}), s.SingleLine(true))
 		})
 	})
 }
 
-func (a *App) iconTile(c *ui.Context, t *Task, size float32) ui.Element {
-	base := fileColor(t.Name)
-	return ui.Row(c).Size(size, size).Center().Radius(size * 0.28).Background(base.Alpha(0.14)).Children(func() {
-		icon(c, iconFile, size*0.48, base)
-	})
-}
-
-func fileColor(name string) ui.Color {
-	n := strings.ToLower(name)
-	switch {
-	case strings.HasSuffix(n, ".iso"), strings.HasSuffix(n, ".img"):
-		return ui.Hex("#F0874A")
-	case strings.HasSuffix(n, ".pdf"):
-		return ui.Hex("#E5646E")
-	case strings.HasSuffix(n, ".zip"), strings.HasSuffix(n, ".7z"), strings.HasSuffix(n, ".gz"),
-		strings.HasSuffix(n, ".xz"), strings.HasSuffix(n, ".tar"), strings.HasSuffix(n, ".bz2"):
-		return ui.Hex("#9575E8")
-	case strings.HasSuffix(n, ".deb"), strings.HasSuffix(n, ".rpm"), strings.HasSuffix(n, ".exe"),
-		strings.HasSuffix(n, ".msi"), strings.HasSuffix(n, ".appimage"):
-		return ui.Hex("#5B8DEF")
-	default:
-		return ui.Hex("#2DAEC7")
+func (a *App) taskText(gid string, fn func(*Task) string) func() string {
+	return func() string {
+		a.rev.Get()
+		if t := a.byGID[gid]; t != nil {
+			return fn(t)
+		}
+		return ""
 	}
 }
 
-func percentColor(p Palette, status string) ui.Color {
+func (a *App) taskColor(gid string, fn func(*Task) s.Color) func() s.Color {
+	return func() s.Color {
+		a.rev.Get()
+		if t := a.byGID[gid]; t != nil {
+			return fn(t)
+		}
+		return a.palette().Muted
+	}
+}
+
+func (a *App) iconTile(t *Task, size float32) ui.Element {
+	base := fileColor(t.Name)
+	return ui.Row().Style(s.Width(size), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.Radius(size*0.28), s.Background(base.Alpha(0.14))).Children(func() {
+		icon(iconFile, size*0.48, base)
+	})
+}
+
+func fileColor(name string) s.Color {
+	n := strings.ToLower(name)
+	switch {
+	case strings.HasSuffix(n, ".iso"), strings.HasSuffix(n, ".img"):
+		return s.Hex("#F0874A")
+	case strings.HasSuffix(n, ".pdf"):
+		return s.Hex("#E5646E")
+	case strings.HasSuffix(n, ".zip"), strings.HasSuffix(n, ".7z"), strings.HasSuffix(n, ".gz"),
+		strings.HasSuffix(n, ".xz"), strings.HasSuffix(n, ".tar"), strings.HasSuffix(n, ".bz2"):
+		return s.Hex("#9575E8")
+	case strings.HasSuffix(n, ".deb"), strings.HasSuffix(n, ".rpm"), strings.HasSuffix(n, ".exe"),
+		strings.HasSuffix(n, ".msi"), strings.HasSuffix(n, ".appimage"):
+		return s.Hex("#5B8DEF")
+	default:
+		return s.Hex("#2DAEC7")
+	}
+}
+
+func percentColor(p Palette, status string) s.Color {
 	switch status {
 	case "error":
 		return p.Danger

@@ -7,224 +7,342 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/wukgdu/ariago/internal/aria2"
 )
 
-func (a *App) detailPane(c *ui.Context) {
+func (a *App) detailPane() {
 	p := a.palette()
-	ui.Column(c).Fill().Background(p.Panel).Padding(18, 20).Gap(10).Children(func() {
-		ui.Text(c, "任务详情").FontSize(10.5).TextColor(p.Faint)
-		t := a.selectedTask()
-		if t == nil {
-			ui.Column(c).Fill().Center().Gap(10).Children(func() {
-				ui.Row(c).Size(56, 56).Center().Radius(999).Background(p.AccentSoft).Children(func() {
-					icon(c, iconFile, 24, p.Accent)
-				})
-				ui.Text(c, "选择一个任务").FontSize(14).Bold().TextColor(p.Text)
-				ui.Text(c, "进度、速度、分片和文件信息会显示在这里").FontSize(11.5).TextColor(p.Muted)
-			})
-			return
-		}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.Panel), s.Padding(18, 20), s.Gap(10)).Children(func() {
+		ui.Text("任务详情").Style(s.FontSize(10.5), s.TextColor(p.Faint))
+		ui.DynamicOn(func() string { return a.selected.Get() }, func(gid string) {
+			a.detailFor(gid)
+		})
+	})
+}
 
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Spacer(c)
-			gid := shorten(t.GID, 10)
-			ui.Text(c, "GID "+gid).FontSize(10).TextColor(p.Faint).Tooltip("点击复制 GID").OnClick(func() {
-				mygo.Clipboard.WriteText(t.GID)
+func (a *App) detailFor(gid string) {
+	ui.Show(func() bool {
+		a.rev.Get()
+		return a.byGID[gid] == nil
+	}, func() {
+		p := a.palette()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Radius(999), s.Background(p.AccentSoft)).Children(func() {
+				icon(iconFile, 24, p.Accent)
+			})
+			ui.Text("选择一个任务").Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.Text))
+			ui.Text("进度、速度、分片和文件信息会显示在这里").Style(s.FontSize(11.5), s.TextColor(p.Muted))
+		})
+	}, func() {
+		p := a.palette()
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			ui.Spacer()
+			ui.Text("GID "+shorten(gid, 10)).Style(s.FontSize(10), s.TextColor(p.Faint)).Tooltip("点击复制 GID").OnClick(func() {
+				mygo.Clipboard.WriteText(gid)
 				a.toastf("已复制 GID")
 			})
 		})
 
-		ui.Scroll(c).Grow(1).Children(func() {
-			a.detailContent(c, t)
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			a.detailContent(gid)
 		})
-		ui.Box(c).Height(1).FillWidth().Background(p.Border)
-		a.detailActions(c, t)
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(p.Border))
+		a.detailActions(gid)
 	})
 }
 
-func (a *App) detailContent(c *ui.Context, t *Task) {
+func (a *App) taskValue(gid string) *Task {
+	a.rev.Get()
+	return a.byGID[gid]
+}
+
+func (a *App) detailContent(gid string) {
 	p := a.palette()
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			a.iconTile(c, t, 44)
-			ui.Column(c).Grow(1).Gap(4).Children(func() {
-				ui.Text(c, t.Name).FontSize(15).Bold().TextColor(p.Text).Lines(1, 2).Ellipsis("…")
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					a.statusPill(c, t)
-					ui.Text(c, a.detailMeta(t)).FontSize(11).TextColor(p.Muted).SingleLine().Ellipsis("…")
+	t := a.byGID[gid]
+	name := gid
+	if t != nil {
+		name = t.Name
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+			a.iconTile(&Task{Name: name}, 44)
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				ui.Text(a.taskText(gid, func(t *Task) string { return t.Name })).
+					Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(p.Text), s.Ellipsis("…"), s.MaxLines(2))
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					a.statusPill(func() *Task { return a.taskValue(gid) })
+					ui.Text(a.taskText(gid, a.detailMeta)).Style(s.FontSize(11), s.TextColor(p.Muted), s.SingleLine(true), s.Ellipsis("…"))
 				})
 			})
 		})
 
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.End).Children(func() {
-				ui.Text(c, bigPercent(t)).FontSize(30).Bold().TextColor(p.Text)
-				ui.Spacer(c)
-				ui.Text(c, detailSize(t)).FontSize(12).TextColor(p.Muted)
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Align(s.End)).Children(func() {
+				ui.Text(a.taskText(gid, bigPercent)).Style(s.FontSize(30), s.FontWeight(s.Bold), s.TextColor(p.Text))
+				ui.Spacer()
+				ui.Text(a.taskText(gid, detailSize)).Style(s.FontSize(12), s.TextColor(p.Muted))
 			})
-			ui.Progress(c, t.Progress()).Height(8).TextColor(percentColor(p, t.Status)).Background(p.Track)
+			ui.ProgressBar(func() float64 {
+				t := a.taskValue(gid)
+				if t == nil {
+					return 0
+				}
+				return t.Progress()
+			}).Style(s.Height(8),
+				s.TextColor(func() s.Color {
+					t := a.taskValue(gid)
+					if t == nil {
+						return p.Accent
+					}
+					return percentColor(p, t.Status)
+				}),
+				s.Background(p.Track))
 		})
 
-		if t.Status == "complete" {
-			ui.Row(c).Gap(10).Children(func() {
-				a.statCard(c, "平均速度", speedOrDash(t.AverageSpeed()), p.Accent)
-				a.statCard(c, "完成时间", t.FinishedTime(), p.Text)
+		ui.Show(func() bool {
+			t := a.taskValue(gid)
+			return t != nil && t.Status == "complete"
+		}, func() {
+			ui.Row().Style(s.Gap(10)).Children(func() {
+				a.statCard("平均速度", a.taskText(gid, func(t *Task) string { return speedOrDash(t.AverageSpeed()) }), p.Accent)
+				a.statCard("完成时间", a.taskText(gid, func(t *Task) string { return t.FinishedTime() }), p.Text)
 			})
-			a.checksumSection(c, t)
-		}
+			a.checksumSection(gid)
+		})
 
-		if t.Status == "error" {
-			ui.Column(c).Padding(10, 12).Radius(8).Background(p.DangerSoft).Children(func() {
-				ui.Text(c, t.ErrorDetail()).FontSize(11.5).TextColor(p.Danger).Lines(1, 4).Selectable()
+		ui.Show(func() bool {
+			t := a.taskValue(gid)
+			return t != nil && t.Status == "error"
+		}, func() {
+			ui.Column().Style(s.Padding(10, 12), s.Radius(8), s.Background(p.DangerSoft)).Children(func() {
+				ui.Text(a.taskText(gid, func(t *Task) string { return t.ErrorDetail() })).
+					Style(s.FontSize(11.5), s.TextColor(p.Danger), s.MaxLines(4)).
+					Selectable()
 			})
-		}
+		})
 
-		if t.Status != "complete" && t.Status != "error" {
-			ui.Row(c).Gap(10).Children(func() {
-				a.statCard(c, "速度", speedOrDash(t.DownSpeed), p.Accent)
-				a.statCard(c, "剩余", t.ETA(), p.Text)
-				a.statCard(c, "当前连接", fmt.Sprint(t.Connections), p.Text).
+		ui.Show(func() bool {
+			t := a.taskValue(gid)
+			return t != nil && t.Status != "complete" && t.Status != "error"
+		}, func() {
+			ui.Row().Style(s.Gap(10)).Children(func() {
+				a.statCard("速度", a.taskText(gid, func(t *Task) string { return speedOrDash(t.DownSpeed) }), p.Accent)
+				a.statCard("剩余", a.taskText(gid, func(t *Task) string { return t.ETA() }), p.Text)
+				a.statCard("当前连接", a.taskText(gid, func(t *Task) string { return fmt.Sprint(t.Connections) }), p.Text).
 					Tooltip("当前活动连接数，不是上限；aria2 会复用连接，数量可能下降")
 			})
-		}
-
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			icon(c, iconFolder, 13, p.Faint)
-			ui.Text(c, "保存至").FontSize(10.5).TextColor(p.Faint)
-			ui.Text(c, ShortPath(t.Dir)).FontSize(11).TextColor(p.Text).Grow(1).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(t.Dir)
 		})
 
-		if len(a.speedHist[t.GID]) > 1 || t.Status == "active" {
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Row(c).Children(func() {
-					ui.Text(c, "最近 30 秒速度").FontSize(10).TextColor(p.Faint).LetterSpacing(0.4)
-					ui.Spacer(c)
-					if pts := recentSpeeds(a.speedHist[t.GID]); len(pts) > 0 {
-						ui.Textf(c, "峰值 %s", FormatSpeed(maxInt64(pts))).FontSize(10).TextColor(p.Faint)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			icon(iconFolder, 13, p.Faint)
+			ui.Text("保存至").Style(s.FontSize(10.5), s.TextColor(p.Faint))
+			ui.Text(a.taskText(gid, func(t *Task) string { return ShortPath(t.Dir) })).
+				Style(s.FontSize(11), s.TextColor(p.Text), s.Grow(1), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).
+				Tooltip(a.taskText(gid, func(t *Task) string { return t.Dir }))
+		})
+
+		ui.Show(func() bool {
+			t := a.taskValue(gid)
+			return t != nil && (len(a.speedHist[t.GID]) > 1 || t.Status == "active")
+		}, func() {
+			ui.Column().Style(s.Gap(4)).Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					p := a.palette()
+					ui.Row().Children(func() {
+						ui.Text("最近 30 秒速度").Style(s.FontSize(10), s.TextColor(p.Faint), s.LetterSpacing(0.4))
+						ui.Spacer()
+						t := a.byGID[gid]
+						if t == nil {
+							return
+						}
+						if pts := recentSpeeds(a.speedHist[t.GID]); len(pts) > 0 {
+							ui.Textf("峰值 %s", FormatSpeed(maxInt64(pts))).Style(s.FontSize(10), s.TextColor(p.Faint))
+						}
+					})
+					if t := a.byGID[gid]; t != nil {
+						a.speedChart(t)
 					}
 				})
-				a.speedChart(c, t)
 			})
-		}
+		})
 
-		a.segmentSection(c, t)
+		ui.Dynamic(func() {
+			a.rev.Get()
+			if t := a.byGID[gid]; t != nil {
+				a.segmentSection(t)
+			}
+		})
 
-		if len(t.Files) > 0 {
-			ui.Column(c).Gap(2).Children(func() {
-				ui.Text(c, "文件").FontSize(10).TextColor(p.Faint).LetterSpacing(0.4)
-				shown := t.Files
-				if len(shown) > 3 {
-					shown = shown[:3]
-				}
-				for _, f := range shown {
+		ui.Show(func() bool {
+			t := a.taskValue(gid)
+			return t != nil && len(t.Files) > 0
+		}, func() {
+			p := a.palette()
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Text("文件").Style(s.FontSize(10), s.TextColor(p.Faint), s.LetterSpacing(0.4))
+				ui.For(func() []aria2.File {
+					t := a.taskValue(gid)
+					if t == nil {
+						return nil
+					}
+					shown := t.Files
+					if len(shown) > 3 {
+						shown = shown[:3]
+					}
+					return shown
+				}, func(f aria2.File) string { return f.Path + "|" + f.Length }, func(f aria2.File) {
 					name := filepath.Base(f.Path)
 					if name == "." || name == "" {
-						name = t.Name
+						name = ""
 					}
-					ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-						icon(c, iconFile, 13, p.Faint)
-						ui.Text(c, name).FontSize(11).TextColor(p.Text).Grow(1).SingleLine().Ellipsis("…")
-						ui.Text(c, FormatBytes(statusFileLength(f.Length))).FontSize(10).TextColor(p.Faint)
+					ui.Row().Style(s.Height(28), s.Gap(8), s.Align(s.Center)).Children(func() {
+						icon(iconFile, 13, p.Faint)
+						ui.Text(func() string {
+							if name != "" {
+								return name
+							}
+							t := a.taskValue(gid)
+							if t == nil {
+								return ""
+							}
+							return t.Name
+						}).Style(s.FontSize(11), s.TextColor(p.Text), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Text(FormatBytes(statusFileLength(f.Length))).Style(s.FontSize(10), s.TextColor(p.Faint))
 					})
-				}
-				if len(t.Files) > 3 {
-					ui.Textf(c, "还有 %d 个文件", len(t.Files)-3).FontSize(10).TextColor(p.Faint)
-				}
+				})
+				ui.Show(func() bool {
+					t := a.taskValue(gid)
+					return t != nil && len(t.Files) > 3
+				}, func() {
+					ui.Text(a.taskText(gid, func(t *Task) string {
+						return fmt.Sprintf("还有 %d 个文件", len(t.Files)-3)
+					})).Style(s.FontSize(10), s.TextColor(p.Faint))
+				})
 			})
-		}
+		})
 
 	})
 }
 
-func (a *App) checksumSection(c *ui.Context, t *Task) {
+func (a *App) checksumSection(gid string) {
 	p := a.palette()
-	st := a.checksumState(t.GID)
+	st := a.checksumState(gid)
 	labels := make([]string, len(checksumAlgorithms))
 	for i, a := range checksumAlgorithms {
 		labels[i] = a.Label
 	}
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c).Children(func() {
-			ui.Text(c, "文件校验").FontSize(10).TextColor(p.Faint).LetterSpacing(0.4)
-			ui.Spacer(c)
-			if len(t.Files) > 1 {
-				ui.Text(c, "校验第一个文件").FontSize(9.5).TextColor(p.Faint)
-			}
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		ui.Row().Children(func() {
+			ui.Text("文件校验").Style(s.FontSize(10), s.TextColor(p.Faint), s.LetterSpacing(0.4))
+			ui.Spacer()
+			ui.Show(func() bool {
+				t := a.taskValue(gid)
+				return t != nil && len(t.Files) > 1
+			}, func() {
+				ui.Text("校验第一个文件").Style(s.FontSize(9.5), s.TextColor(p.Faint))
+			})
 		})
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			sel := ui.Select(c, &st.Algo, labels).Width(108).Height(32)
-			if sel.Changed() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Select(st.AlgoSig, labels).Style(s.Width(108), s.Height(32)).OnChange(func() {
+				st.Algo = st.AlgoSig.Peek()
 				st.Seq++
 				st.Computing = false
 				st.HasResult = false
 				st.Compared = false
 				st.Match = false
 				st.Err = ""
-			}
-			in := ui.TextInput(c, &st.Expected).Grow(1).Height(32).FontSize(11).Font("monospace").
-				Placeholder("粘贴校验值，如 SHA-256")
-			if in.Changed() {
-				if st.Computing {
-					st.Seq++
-					st.Computing = false
-				}
-				st.HasResult = false
-				st.Compared = false
-				st.Match = false
-				st.Err = ""
-			}
-			ui.Button(c, "校验").Height(32).OnClick(func() { a.VerifyChecksum(t) })
-		})
-		switch {
-		case st.Computing:
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, "正在计算…").FontSize(10.5).TextColor(p.Muted)
+				a.bumpChecksums()
 			})
-		case st.Err != "":
-			ui.Text(c, st.Err).FontSize(10.5).TextColor(p.Danger)
-		case st.HasResult:
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if st.Compared {
-					if st.Match {
-						ui.Box(c).Size(7, 7).Radius(999).Background(p.Accent)
-						ui.Text(c, "校验通过").FontSize(10.5).Bold().TextColor(p.Accent)
-					} else {
-						ui.Box(c).Size(7, 7).Radius(999).Background(p.Danger)
-						ui.Text(c, "校验不通过").FontSize(10.5).Bold().TextColor(p.Danger)
+			ui.TextInput(st.ExpectedSig).
+				Placeholder("粘贴校验值，如 SHA-256").
+				Style(s.Grow(1), s.Height(32), s.FontSize(11), s.Font("monospace")).
+				OnChange(func() {
+					st.Expected = st.ExpectedSig.Peek()
+					if st.Computing {
+						st.Seq++
+						st.Computing = false
 					}
-				} else {
-					ui.Text(c, "已计算，填写校验值即可对比").FontSize(10.5).TextColor(p.Muted)
-				}
-				ui.Spacer(c)
-				ui.Button(c, "复制结果").Height(24).OnClick(func() {
-					mygo.Clipboard.WriteText(st.Computed)
-					a.toastf("已复制校验值")
+					st.HasResult = false
+					st.Compared = false
+					st.Match = false
+					st.Err = ""
+					a.bumpChecksums()
 				})
-			})
-			ui.Text(c, st.Computed).Font("monospace").FontSize(9.5).TextColor(p.Muted).
-				Lines(1, 3).Selectable().Tooltip(st.Computed)
-		}
+			ui.Button("校验").Style(s.Height(32)).OnClick(func() { a.VerifyChecksum(a.byGID[gid]) })
+		})
+		ui.Dynamic(func() {
+			a.checksumRev.Get()
+			switch {
+			case st.Computing:
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text("正在计算…").Style(s.FontSize(10.5), s.TextColor(p.Muted))
+				})
+			case st.Err != "":
+				ui.Text(st.Err).Style(s.FontSize(10.5), s.TextColor(p.Danger))
+			case st.HasResult:
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					if st.Compared {
+						if st.Match {
+							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(999), s.Background(p.Accent))
+							ui.Text("校验通过").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(p.Accent))
+						} else {
+							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(999), s.Background(p.Danger))
+							ui.Text("校验不通过").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(p.Danger))
+						}
+					} else {
+						ui.Text("已计算，填写校验值即可对比").Style(s.FontSize(10.5), s.TextColor(p.Muted))
+					}
+					ui.Spacer()
+					ui.Button("复制结果").Style(s.Height(24)).OnClick(func() {
+						mygo.Clipboard.WriteText(st.Computed)
+						a.toastf("已复制校验值")
+					})
+				})
+				ui.Text(func() string {
+					a.checksumRev.Get()
+					return st.Computed
+				}).Style(s.Font("monospace"), s.FontSize(9.5), s.TextColor(p.Muted), s.MaxLines(3)).
+					Selectable().Tooltip(func() string {
+					a.checksumRev.Get()
+					return st.Computed
+				})
+			}
+		})
 	})
 }
 
-func (a *App) detailActions(c *ui.Context, t *Task) {
+func (a *App) detailActions(gid string) {
 	p := a.palette()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(2).Children(func() {
-		label := "暂停"
-		switch t.Status {
-		case "paused":
-			label = "继续"
-		case "complete":
-			label = "打开文件"
-		case "error":
-			label = "重试"
-		}
-		if t.History && t.Status == "error" {
-			label = "重试"
-		}
-		ui.PrimaryButton(c, label).Height(34).PaddingX(16).OnClick(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(2, 0, 2, 0)).Children(func() {
+		ui.PrimaryButton(func() string {
+			a.rev.Get()
+			t := a.byGID[gid]
+			if t == nil {
+				return "暂停"
+			}
+			label := "暂停"
+			switch t.Status {
+			case "paused":
+				label = "继续"
+			case "complete":
+				label = "打开文件"
+			case "error":
+				label = "重试"
+			}
+			if t.History && t.Status == "error" {
+				label = "重试"
+			}
+			return label
+		}).Style(s.Height(34), s.Padding(0, 16, 0, 16)).OnClick(func() {
+			t := a.byGID[gid]
+			if t == nil {
+				return
+			}
 			a.selectOnly(t)
 			switch {
 			case t.Status == "complete":
@@ -237,34 +355,41 @@ func (a *App) detailActions(c *ui.Context, t *Task) {
 				a.PauseSelected()
 			}
 		})
-		ui.Button(c, "打开文件夹").Height(34).OnClick(func() {
-			a.selectOnly(t)
+		ui.Button("打开文件夹").Style(s.Height(34)).OnClick(func() {
+			a.selectGID(gid)
 			a.ShowInFolder()
 		})
-		ui.Button(c, "复制路径").Height(34).OnClick(func() {
-			a.selectOnly(t)
+		ui.Button("复制路径").Style(s.Height(34)).OnClick(func() {
+			a.selectGID(gid)
 			a.CopyPath()
 		})
-		ui.Spacer(c)
-		ui.Button(c, "移除").Height(34).TextColor(p.Danger).Border(1, p.Danger.Alpha(0.35)).OnClick(func() {
-			a.selectOnly(t)
+		ui.Spacer()
+		ui.Button("移除").Style(s.Height(34), s.TextColor(p.Danger), s.BorderWidth(1), s.BorderColor(p.Danger.Alpha(0.35))).OnClick(func() {
+			a.selectGID(gid)
 			a.RemoveSelected()
 		})
 	})
 }
 
 func (a *App) selectOnly(t *Task) {
-	a.selected = t.GID
+	a.selected.Set(t.GID)
 	a.sel.Clear()
 	a.sel.Add(t.GID)
 	a.autoPicked = true
 }
 
-func (a *App) statCard(c *ui.Context, label, value string, color ui.Color) ui.Element {
+func (a *App) selectGID(gid string) {
+	a.selected.Set(gid)
+	a.sel.Clear()
+	a.sel.Add(gid)
+	a.autoPicked = true
+}
+
+func (a *App) statCard(label string, value func() string, color s.Color) ui.Element {
 	p := a.palette()
-	return ui.Column(c).Grow(1).Padding(8).Gap(2).Radius(10).Background(p.Card).Border(1, p.Border).Children(func() {
-		ui.Text(c, label).FontSize(10).TextColor(p.Faint)
-		ui.Text(c, value).FontSize(12.5).Bold().TextColor(color).SingleLine().Ellipsis("…")
+	return ui.Column().Style(s.Grow(1), s.Padding(8), s.Gap(2), s.Radius(10), s.Background(p.Card), s.BorderWidth(1), s.BorderColor(p.Border)).Children(func() {
+		ui.Text(label).Style(s.FontSize(10), s.TextColor(p.Faint))
+		ui.Text(value).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(color), s.SingleLine(true), s.Ellipsis("…"))
 	})
 }
 
@@ -308,10 +433,10 @@ func detailSize(t *Task) string {
 	return FormatBytes(t.Completed) + " / " + FormatBytes(t.Total)
 }
 
-func (a *App) speedChart(c *ui.Context, t *Task) {
+func (a *App) speedChart(t *Task) {
 	p := a.palette()
 	pts := recentSpeeds(a.speedHist[t.GID])
-	ui.Box(c).Height(68).FillWidth().Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+	ui.Box().Style(s.Height(68), s.Width(s.Fill), s.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 		const left = 50
 		plot := ui.Rect{X: r.X + left, Y: r.Y + 7, W: r.W - left - 4, H: r.H - 16}
 		top := maxInt64(pts)
@@ -326,7 +451,7 @@ func (a *App) speedChart(c *ui.Context, t *Task) {
 			if v > 0 {
 				label = FormatSpeed(v)
 			}
-			pt.Text(r.X, y-4.5, label, 9, p.Faint)
+			pt.Text(pt.ShapeText(label, s.Of(s.FontSize(9)), 200), r.X, y-4.5, p.Faint)
 		}
 
 		if len(pts) < 2 {
@@ -334,7 +459,7 @@ func (a *App) speedChart(c *ui.Context, t *Task) {
 			if t.Status == "complete" || t.Status == "error" {
 				msg = "暂无速度数据"
 			}
-			pt.Text(plot.X+8, plot.Y+plot.H/2+3, msg, 10.5, p.Faint)
+			pt.Text(pt.ShapeText(msg, s.Of(s.FontSize(10.5)), plot.W), plot.X+8, plot.Y+plot.H/2+3, p.Faint)
 			return
 		}
 		var line, area ui.Path
@@ -361,7 +486,7 @@ func (a *App) speedChart(c *ui.Context, t *Task) {
 	})
 }
 
-func (a *App) segmentSection(c *ui.Context, t *Task) {
+func (a *App) segmentSection(t *Task) {
 	bits, n, approximate := pieceBits(t)
 	if n <= 0 {
 		return
@@ -396,23 +521,23 @@ func (a *App) segmentSection(c *ui.Context, t *Task) {
 	if height < 22 {
 		height = 22
 	}
-	ui.Column(c).Gap(5).Children(func() {
-		ui.Row(c).Children(func() {
-			ui.Text(c, "分段分布").FontSize(10).TextColor(p.Faint).LetterSpacing(0.4)
-			ui.Spacer(c)
-			ui.Text(c, label).FontSize(10).TextColor(p.Faint)
+	ui.Column().Style(s.Gap(5)).Children(func() {
+		ui.Row().Children(func() {
+			ui.Text("分段分布").Style(s.FontSize(10), s.TextColor(p.Faint), s.LetterSpacing(0.4))
+			ui.Spacer()
+			ui.Text(label).Style(s.FontSize(10), s.TextColor(p.Faint))
 		})
-		a.segmentMap(c, t, bits, n, sampled, cols, rows, cell, height)
+		a.segmentMap(t, bits, n, sampled, cols, rows, cell, height)
 	})
 }
 
-func (a *App) segmentMap(c *ui.Context, t *Task, bits []bool, n int, sampled bool, cols, rows int, cell, height float32) {
+func (a *App) segmentMap(t *Task, bits []bool, n int, sampled bool, cols, rows int, cell, height float32) {
 	p := a.palette()
 	doneColor := p.Accent
 	if t.Status == "error" {
 		doneColor = p.Danger
 	}
-	ui.Box(c).Height(height).FillWidth().Shrink(0).MinHeight(height).Draw(func(pt *ui.Painter, r ui.Rect) {
+	ui.Box().Style(s.Height(height), s.Width(s.Fill), s.NoShrink(true), s.MinHeight(height)).Draw(func(pt *ui.Painter, r ui.Rect) {
 		const gap = float32(3)
 		if w := float32(cols)*(cell+gap) - gap; w > r.W {
 			cell = (r.W - float32(cols-1)*gap) / float32(cols)

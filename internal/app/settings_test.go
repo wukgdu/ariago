@@ -12,8 +12,8 @@ func TestSettingsSwitchBinding(t *testing.T) {
 	cfg.Theme = ThemeLight
 	cfg.CloseToTray = true
 	a := New(cfg, "")
-	a.settingsOpen = true
-	a.settingsTab = "general"
+	a.settingsOpen.Set(true)
+	a.settingsTab.Set("general")
 	tt := ui.NewTester(a.View, 1280, 800)
 	if !a.settings.CloseToTray {
 		t.Fatal("setup: CloseToTray should start true")
@@ -78,7 +78,7 @@ func TestRestoreDefaultSettings(t *testing.T) {
 	if a.settings.Port != 6999 || a.settings.Secret != "abc" || a.settings.DownloadDir != dir {
 		t.Fatalf("connection or folders changed: %+v", a.settings)
 	}
-	if a.settingsMsg == "" {
+	if a.settingsMsg.Peek() == "" {
 		t.Fatal("restoring said nothing in the dialog")
 	}
 }
@@ -117,10 +117,10 @@ func TestTrayHintOnce(t *testing.T) {
 func TestSettingsApplyingState(t *testing.T) {
 	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
 	a := New(cfg, "")
-	a.settingsOpen = true
-	a.settingsTab = "general"
-	a.settingsBusy = true
-	a.settingsMsg = "正在应用设置…"
+	a.settingsOpen.Set(true)
+	a.settingsTab.Set("general")
+	a.settingsBusy.Set(true)
+	a.settingsMsg.Set("正在应用设置…")
 
 	tt := ui.NewTester(a.View, 1280, 800)
 	if !tt.HasText("正在应用设置…") {

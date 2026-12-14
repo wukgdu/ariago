@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // TestTextSelectionVisible checks that selected text stands out from the
@@ -25,7 +25,7 @@ func TestTextSelectionVisible(t *testing.T) {
 	}
 }
 
-func contrast(a, b ui.Color) int {
+func contrast(a, b s.Color) int {
 	abs := func(v int) int {
 		if v < 0 {
 			return -v

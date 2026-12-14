@@ -3,146 +3,195 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) taskRow(c *ui.Context, t *Task, lr ui.ListRow, compact bool) {
+func (a *App) taskRow(t *Task, lr ui.ListRow, compact bool) {
 	p := a.palette()
-	bg := p.Card
-	if lr.Selected() {
-		bg = p.Selection
-	} else if lr.Hovered() {
-		bg = p.Hover
-	}
-	row := ui.Row(c).Height(76).FillWidth().PaddingX(10).Gap(8).Radius(12).
-		Background(bg).Border(1, p.Border).AlignItems(ui.Center).TextColor(p.Text)
-	if lr.Selected() {
-		row.Border(1, p.Accent.Alpha(0.45))
-	}
+	hovered := ui.NewSignal(false)
+	row := ui.Row().Style(s.Height(76), s.Width(s.Fill), s.Padding(0, 10, 0, 10), s.Gap(8), s.Radius(12),
+		s.Background(func() s.Color {
+			if lr.Selected() {
+				return p.Selection
+			}
+			if hovered.Get() {
+				return p.Hover
+			}
+			return p.Card
+		}),
+		s.BorderWidth(1),
+		s.BorderColor(func() s.Color {
+			if lr.Selected() {
+				return p.Accent.Alpha(0.45)
+			}
+			return p.Border
+		}),
+		s.Align(s.Center), s.TextColor(p.Text))
+	row.OnHover(func(in bool) { hovered.Set(in) })
 	row.ContextMenu(func(m *ui.Menu) {
-		a.selected = t.GID
 		switch t.Status {
 		case "active", "waiting":
-			if m.Item("暂停").Chosen() {
+			m.Item("暂停").OnClick(func() {
 				a.PauseSelected()
-			}
+			})
 		case "paused":
-			if m.Item("继续").Chosen() {
+			m.Item("继续").OnClick(func() {
 				a.ResumeSelected()
-			}
+			})
 		case "error", "complete":
 			label := "重新下载"
 			if t.Status == "complete" {
 				label = "重新下载（保留原任务）"
 			}
-			if m.Item(label).Chosen() {
+			m.Item(label).OnClick(func() {
 				a.RetrySelected()
-			}
+			})
 		}
 		if t.Status == "active" || t.Status == "waiting" || t.Status == "paused" {
-			if m.Item("修改参数并续传…").Chosen() {
+			m.Item("修改参数并续传…").OnClick(func() {
 				a.OpenEdit(t)
-			}
+			})
 		}
-		if m.Item("打开文件").Chosen() {
+		m.Item("打开文件").OnClick(func() {
 			a.OpenSelected()
-		}
-		if m.Item("打开文件夹").Chosen() {
+		})
+		m.Item("打开文件夹").OnClick(func() {
 			a.ShowInFolder()
-		}
-		if m.Item("复制链接").Chosen() {
+		})
+		m.Item("复制链接").OnClick(func() {
 			a.CopySelected()
-		}
-		if m.Item("复制保存路径").Chosen() {
+		})
+		m.Item("复制保存路径").OnClick(func() {
 			a.CopyPath()
-		}
+		})
 		if t.Status == "waiting" || t.Status == "paused" {
 			m.Separator()
-			if m.Item("上移").Chosen() {
+			m.Item("上移").OnClick(func() {
 				a.MoveSelected(-1)
-			}
-			if m.Item("下移").Chosen() {
+			})
+			m.Item("下移").OnClick(func() {
 				a.MoveSelected(1)
-			}
+			})
 		}
 		m.Separator()
-		if m.Item("移除").Chosen() {
+		m.Item("移除").OnClick(func() {
 			a.RemoveSelected()
-		}
+		})
 	})
 	row.Children(func() {
-		a.iconTile(c, t, 34)
+		gid := t.GID
+		name := a.taskText(gid, func(t *Task) string { return t.Name })
+		a.iconTile(t, 34)
 
-		ui.Column(c).Grow(1).MinWidth(110).Gap(2).Children(func() {
-			ui.Text(c, t.Name).FontSize(13).Bold().TextColor(p.Text).SingleLine().Ellipsis("…").Tooltip(t.Name)
-			sub := ui.Text(c, a.subtitle(t)).FontSize(11.5).TextColor(p.Muted).SingleLine().Ellipsis("…")
-			if t.Status == "error" {
-				sub = sub.Tooltip(t.ErrorDetail())
-			}
+		ui.Column().Style(s.Grow(1), s.MinWidth(110), s.Gap(2)).Children(func() {
+			ui.Text(name).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.Text), s.SingleLine(true), s.Ellipsis("…")).Tooltip(name)
+			ui.Text(a.taskText(gid, a.subtitle)).
+				Style(s.FontSize(11.5), s.TextColor(p.Muted), s.SingleLine(true), s.Ellipsis("…")).
+				Tooltip(func() string {
+					a.rev.Get()
+					if t.Status == "error" {
+						return t.ErrorDetail()
+					}
+					return ""
+				})
 		})
 
 		if !compact {
-			ui.Text(c, sizeText(t)).FontSize(12).TextColor(p.Muted).Width(70).TextAlign(ui.Center).SingleLine()
+			ui.Text(a.taskText(gid, sizeText)).Style(s.FontSize(12), s.TextColor(p.Muted), s.Width(70), s.TextAlign(s.Center), s.SingleLine(true))
 		}
 
-		ui.Row(c).Width(160).Gap(6).AlignItems(ui.Center).Children(func() {
-			track := p.Track
-			bar := percentColor(p, t.Status)
-			if t.Status == "error" {
-				track = p.DangerSoft
-			}
-			ui.Progress(c, t.Progress()).Height(6).TextColor(bar).Background(track).Grow(1)
-			ui.Text(c, percentText(t)).FontSize(10.5).TextColor(p.Muted).Width(44).TextAlign(ui.End).SingleLine()
+		ui.Row().Style(s.Width(160), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.ProgressBar(func() float64 {
+				a.rev.Get()
+				return t.Progress()
+			}).Style(s.Height(6),
+				s.TextColor(func() s.Color {
+					a.rev.Get()
+					return percentColor(p, t.Status)
+				}),
+				s.Background(func() s.Color {
+					a.rev.Get()
+					if t.Status == "error" {
+						return p.DangerSoft
+					}
+					return p.Track
+				}),
+				s.Grow(1))
+			ui.Text(a.taskText(gid, percentText)).Style(s.FontSize(10.5), s.TextColor(p.Muted), s.Width(44), s.TextAlign(s.End), s.SingleLine(true))
 		})
 
-		if t.Status == "active" {
-			ui.Text(c, speedOrDash(t.DownSpeed)).FontSize(12).Bold().TextColor(p.Accent).Width(80).TextAlign(ui.Center).SingleLine()
-		} else {
-			ui.Text(c, "—").FontSize(12).TextColor(p.Faint).Width(80).TextAlign(ui.Center).SingleLine()
-		}
+		ui.Text(func() string {
+			a.rev.Get()
+			if t.Status == "active" {
+				return speedOrDash(t.DownSpeed)
+			}
+			return "—"
+		}).Style(s.FontSize(12), s.FontWeight(s.Bold),
+			s.TextColor(func() s.Color {
+				a.rev.Get()
+				if t.Status == "active" {
+					return p.Accent
+				}
+				return p.Faint
+			}),
+			s.Width(80), s.TextAlign(s.Center), s.SingleLine(true))
 
 		if !compact {
-			ui.Text(c, t.ETA()).FontSize(11.5).TextColor(p.Muted).Width(56).TextAlign(ui.Center).SingleLine()
+			ui.Text(a.taskText(gid, func(t *Task) string { return t.ETA() })).Style(s.FontSize(11.5), s.TextColor(p.Muted), s.Width(56), s.TextAlign(s.Center), s.SingleLine(true))
 		}
 
-		a.statusPill(c, t)
+		a.statusPill(func() *Task {
+			a.rev.Get()
+			return t
+		})
 
 		// A slot the width of the quick action keeps the row from moving
 		// when it appears on hover.
-		ui.Row(c).Size(22, 28).Center().Children(func() {
-			if !lr.Hovered() {
-				return
-			}
-			switch t.Status {
-			case "active", "waiting":
-				a.rowQuick(c, iconPause, "暂停", func() { a.quickToggle(t) })
-			case "paused":
-				a.rowQuick(c, iconPlay, "继续", func() { a.quickToggle(t) })
-			}
+		ui.Row().Style(s.Width(22), s.Height(28), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Show(func() bool { return hovered.Get() }, func() {
+				ui.DynamicOn(func() string {
+					a.rev.Get()
+					return t.Status
+				}, func(status string) {
+					switch status {
+					case "active", "waiting":
+						a.rowQuick(iconPause, "暂停", func() { a.quickToggle(t) })
+					case "paused":
+						a.rowQuick(iconPlay, "继续", func() { a.quickToggle(t) })
+					}
+				})
+			})
 		})
 
-		ui.PopoverMenuButton(c, "⋯", func(m *ui.Menu) {
-			a.selected = t.GID
-			if m.Item("打开文件夹").Chosen() {
+		more := ui.ButtonBase().Style(s.Width(20), s.Height(28), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent), s.TextColor(p.Faint)).Label("更多操作")
+		more.PopoverMenuButton(func(m *ui.Menu) {
+			m.Item("打开文件夹").OnClick(func() {
+				a.focusRow(t.GID)
 				a.ShowInFolder()
-			}
-			if m.Item("复制链接").Chosen() {
+			})
+			m.Item("复制链接").OnClick(func() {
+				a.focusRow(t.GID)
 				a.CopySelected()
-			}
+			})
 			m.Separator()
-			if m.Item("移除").Chosen() {
+			m.Item("移除").OnClick(func() {
+				a.focusRow(t.GID)
 				a.RemoveSelected()
-			}
-		}).Width(20).Height(28).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).TextColor(p.Faint)
+			})
+		})
+		more.Children(func() {
+			ui.Text("⋯").Style(s.FontSize(13))
+		})
 	})
 }
 
 // rowQuick draws a row's hover action as a small icon button.
-func (a *App) rowQuick(c *ui.Context, svg *ui.SVG, tip string, fn func()) {
+func (a *App) rowQuick(svg *ui.SVG, tip string, fn func()) {
 	p := a.palette()
-	b := ui.ButtonBase(c).Size(22, 28).Padding(0).Radius(6).Tooltip(tip)
+	b := ui.ButtonBase().Style(s.Width(22), s.Height(28), s.Padding(0), s.Radius(6)).Tooltip(tip)
 	b.OnClick(fn)
-	b.Children(func() { icon(c, svg, 12, p.Muted) })
+	b.Children(func() { icon(svg, 12, p.Muted) })
 }
 
 func (a *App) subtitle(t *Task) string {
