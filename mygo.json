@@ -13,9 +13,9 @@
     "categories": ["Network", "Utility"],
     "command": "ariago",
     "depends": {
-      "deb": ["aria2", "libayatana-appindicator3-1"],
-      "rpm": ["aria2", "libayatana-appindicator3.so.1()(64bit)"],
-      "arch": ["aria2", "libayatana-appindicator"]
+      "deb": ["aria2"],
+      "rpm": ["aria2"],
+      "arch": ["aria2"]
     }
   },
   "ios": { "minimumSystemVersion": "17.0" },

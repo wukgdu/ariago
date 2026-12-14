@@ -56,8 +56,12 @@ AriaGo 只是一个管理界面，实际的下载由本机已安装的
 - Fedora 等：安装 `.rpm`；
 - 其他发行版：解压 `.tar.gz`，运行其中的 `install.sh`，安装到 `~/.local`。
 
-需要 aria2c（用发行版的包管理器安装即可，例如 apt / dnf / pacman）、GTK 3 运行库；
-托盘还需要 `libayatana-appindicator3`。
+需要 aria2c（用发行版的包管理器安装即可，例如 apt / dnf / pacman）和
+GTK 4.14 或更高版本（Debian / Ubuntu 的 `libgtk-4-1`，Fedora / Arch 的
+`gtk4`）。界面完全使用原生 UI，不需要 WebKitGTK。
+
+托盘图标通过 D-Bus 的 StatusNotifierItem 提供，不需要额外运行库；桌面面板需要
+支持该协议。KDE Plasma、Ubuntu 等默认支持，GNOME 需要安装 AppIndicator 扩展。
 
 ### Windows
 
@@ -95,7 +99,8 @@ aria2 仍会把文件截断到最终长度，所以 `ls -l` 会显示完整大�
 ## 开发环境
 
 - Go 1.27 或更高
-- Linux 构建和运行需要 GTK 3 运行库，托盘还需要 `libayatana-appindicator3`
+- Linux 构建和运行需要 GTK 4.14 或更高版本
+- 托盘需要支持 StatusNotifierItem 的桌面面板，不需要 `libayatana-appindicator`
 - aria2 的安装见“安装”一节
 
 ## 开发与运行
@@ -103,21 +108,19 @@ aria2 仍会把文件截断到最终长度，所以 `ls -l` 会显示完整大�
 如果 `proxy.golang.org` 超时，可以在命令前加上
 `GOPROXY=https://goproxy.cn,direct`。
 
-```bash
-# 安装 mygo
-go install github.com/egoist/mygo/cmd/mygo@latest
-```
+mygo CLI 已由 `go.mod` 的 `tool` 声明固定，下面的命令通过 `go tool mygo`
+调用，版本会跟随项目。
 
 ```bash
 # 开发模式，修改 Go 文件后自动重启
-mygo dev
+go tool mygo dev
 
 # 或者直接运行
 go run .
 
 # 测试
 go test ./...
-mygo vet .
+go tool mygo vet .
 
 # 用真实 aria2c 跑一次端到端下载测试
 ARIA2_INTEGRATION=1 go test ./internal/aria2 -run TestDaemonIntegration -v
@@ -126,11 +129,11 @@ ARIA2_INTEGRATION=1 go test ./internal/aria2 -run TestDaemonIntegration -v
 ## 构建
 
 ```bash
-mygo build
+go tool mygo build
 ```
 
 Linux 上会生成可执行文件、`.deb`、`.rpm` 和带 `install.sh` 的归档，位于
-`build/`。`mygo build -platform darwin/universal,windows/amd64,linux/amd64`
+`build/`。`go tool mygo build -platform darwin/universal,windows/amd64,linux/amd64`
 可以交叉编译。
 
 ## 数据与配置
@@ -163,8 +166,8 @@ docs/screenshot.png        界面效果图
 
 ## 说明
 
-- 渲染层只使用 mygo 的 `ui` 包，视图每帧根据状态重新构建；后台轮询通过
-  `Window.Update` 回到主线程更新状态。
+- 渲染层只使用 mygo 的 `ui` 包；视图在窗口打开时构建一次，之后由信号驱动
+  局部更新，后台轮询通过 `Window.Update` 回到主线程更新状态。
 - 分段分布优先读取 aria2 的 `bitfield`；HTTP 任务没有 bitfield 时按完成比例
   近似绘制。
 - 性能上只构建列表视口内的行；历史记录默认保留 500 条，可在设置里调整到 50–5000 条。

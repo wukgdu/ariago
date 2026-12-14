@@ -4,6 +4,12 @@
 
 ## 未发布
 
+### 改进
+
+- 升级到 mygo 1.0 原生 UI：视图改为一次构建、信号驱动更新。
+- Linux 运行时升级到 GTK 4.14 或更高版本；托盘改为 D-Bus StatusNotifierItem，
+  不再依赖 `libayatana-appindicator`。
+
 ### 文档
 
 - 补充支持平台、各平台安装步骤和 aria2 依赖说明；明确 macOS 包未签名，仅建议自行构建和测试。
