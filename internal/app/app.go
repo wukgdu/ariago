@@ -821,7 +821,17 @@ func (a *App) visibleTasks() []*Task {
 		}
 	default:
 		sort.SliceStable(out, func(i, j int) bool {
-			return statusRank(out[i].Status) < statusRank(out[j].Status)
+			ri, rj := statusRank(out[i].Status), statusRank(out[j].Status)
+			if ri != rj {
+				return ri < rj
+			}
+			// Active and queued tasks keep aria2's order (which the
+			// queue's move actions change); stopped results show the
+			// newest first, whatever order aria2 returns them in.
+			if ri >= statusRank("error") {
+				return out[i].FinishedAt.After(out[j].FinishedAt)
+			}
+			return false
 		})
 	}
 	if less != nil {

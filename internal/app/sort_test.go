@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func namesOf(tasks []*Task) []string {
 	out := make([]string, len(tasks))
@@ -76,4 +79,25 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func TestDefaultOrderRecentStoppedFirst(t *testing.T) {
+	a := newSortApp(t)
+	now := time.Now()
+	a.tasks = []*Task{
+		{GID: "old", Name: "old.iso", Status: "complete", FinishedAt: now.Add(-5 * time.Minute)},
+		{GID: "w1", Name: "waiting-1.iso", Status: "waiting", AddedAt: now.Add(-time.Minute)},
+		{GID: "new", Name: "new.iso", Status: "complete", FinishedAt: now},
+		{GID: "w2", Name: "waiting-2.iso", Status: "waiting", AddedAt: now},
+		{GID: "err", Name: "err.iso", Status: "error", FinishedAt: now.Add(-time.Second)},
+	}
+	a.byGID = map[string]*Task{}
+	for _, task := range a.tasks {
+		a.byGID[task.GID] = task
+	}
+	got := namesOf(a.visibleTasks())
+	want := []string{"waiting-1.iso", "waiting-2.iso", "err.iso", "new.iso", "old.iso"}
+	if !equalStrings(got, want) {
+		t.Fatalf("default order = %v, want %v", got, want)
+	}
 }
