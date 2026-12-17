@@ -2,17 +2,24 @@
 
 本文件记录 AriaGo 的用户可见改动。更早的版本见 GitHub Releases。
 
-## 未发布
+## 0.9.0 — 2026-12-17
 
 ### 改进
 
 - 升级到 mygo 1.0 原生 UI：视图改为一次构建、信号驱动更新。
-- Linux 运行时升级到 GTK 4.14 或更高版本；托盘改为 D-Bus StatusNotifierItem，
-  不再依赖 `libayatana-appindicator`。
+- Linux 运行时升级到 GTK 4.14 或更高版本。
+- Linux 托盘改为 D-Bus StatusNotifierItem，不再依赖 `libayatana-appindicator`；
+  GNOME 需要安装 AppIndicator 扩展。
+
+### 修复
+
+- 默认顺序下已完成、失败任务按完成时间倒序排列，新完成的任务排在最前；
+  下载中、等待中和暂停任务保持队列顺序。
 
 ### 文档
 
-- 补充支持平台、各平台安装步骤和 aria2 依赖说明；明确 macOS 包未签名，仅建议自行构建和测试。
+- 补充支持平台、各平台安装步骤和 aria2 依赖说明；明确 macOS 包未签名，仅建议自行构建和测试使用。
+- 更新 Linux GTK 4、托盘和 mygo 开发命令说明。
 
 ## 0.8.1 — 2026-12-09
 

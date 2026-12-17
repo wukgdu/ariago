@@ -7,7 +7,7 @@
 
 ![AriaGo](docs/screenshot.png)
 
-> 本项目由 DeepSeek V4.1 Flash 1017 实现
+> 本项目由 DeepSeek V4.1 Flash 1017 & 1214 实现
 
 ## 功能
 
@@ -31,8 +31,8 @@
 - 托盘、菜单栏、系统通知、单实例、`.metalink` 文件关联
 - 浅色 / 深色主题，默认浅色；浅色是清新薄荷主题
 - Linux 下直接运行构建产物时，首次启动会写入用户级桌面条目和图标，
-  让 Wayland/KDE 的标题栏和任务栏显示 AriaGo 图标；安装 .deb/.rpm 后
-  使用系统条目
+  让 Wayland/KDE 的标题栏和任务栏显示 AriaGo 图标；安装 .deb/.rpm 或 Arch
+  软件包后使用系统条目
 - 历史记录跨重启保留
 
 ## 支持平台
@@ -58,7 +58,7 @@ AriaGo 只是一个管理界面，实际的下载由本机已安装的
 
 需要 aria2c（用发行版的包管理器安装即可，例如 apt / dnf / pacman）和
 GTK 4.14 或更高版本（Debian / Ubuntu 的 `libgtk-4-1`，Fedora / Arch 的
-`gtk4`）。界面完全使用原生 UI，不需要 WebKitGTK。
+`gtk4`）。
 
 托盘图标通过 D-Bus 的 StatusNotifierItem 提供，不需要额外运行库；桌面面板需要
 支持该协议。KDE Plasma、Ubuntu 等默认支持，GNOME 需要安装 AppIndicator 扩展。
@@ -132,8 +132,8 @@ ARIA2_INTEGRATION=1 go test ./internal/aria2 -run TestDaemonIntegration -v
 go tool mygo build
 ```
 
-Linux 上会生成可执行文件、`.deb`、`.rpm` 和带 `install.sh` 的归档，位于
-`build/`。`go tool mygo build -platform darwin/universal,windows/amd64,linux/amd64`
+Linux 上会生成可执行文件、`.deb`、`.rpm`、带 `install.sh` 的归档以及 Arch 的
+`PKGBUILD`，位于 `build/`。`go tool mygo build -platform darwin/universal,windows/amd64,linux/amd64`
 可以交叉编译。
 
 ## 数据与配置
