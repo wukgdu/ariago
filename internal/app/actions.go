@@ -1128,8 +1128,8 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 			if t.History {
 				delete(a.byGID, t.GID)
 			}
+			a.sel.Delete(t.GID)
 		}
-		a.sel.Clear()
 	})
 }
 
