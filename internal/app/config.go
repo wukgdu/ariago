@@ -42,11 +42,12 @@ const (
 
 // Config is AriaGo's persistent configuration.
 type Config struct {
-	Mode    string `json:"mode"`
-	Port    int    `json:"port"`
-	Secret  string `json:"secret"`
-	Aria2   string `json:"aria2Path"`
-	DataDir string `json:"-"`
+	Mode      string `json:"mode"`
+	Port      int    `json:"port"`
+	Secret    string `json:"secret"`
+	Aria2     string `json:"aria2Path"`
+	Aria2Conf string `json:"aria2Conf"`
+	DataDir   string `json:"-"`
 
 	DownloadDir   string `json:"downloadDir"`
 	SessionFile   string `json:"sessionFile"`
@@ -131,6 +132,7 @@ func (c *Config) Normalize(def Config) {
 	if c.Aria2 == "" {
 		c.Aria2 = "aria2c"
 	}
+	c.Aria2Conf = strings.TrimSpace(c.Aria2Conf)
 	if c.DownloadDir == "" {
 		c.DownloadDir = def.DownloadDir
 	}

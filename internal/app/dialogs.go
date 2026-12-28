@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -381,6 +383,16 @@ func (a *App) settingsConnection() {
 				Style(s.Width(260), s.Height(32), s.FontSize(12)).
 				OnChange(func() { a.settings.Aria2 = a.settingsS.Aria2.Peek() })
 
+		})
+	})
+
+	ui.Field("aria2.conf 路径", func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.TextInput(a.settingsS.Aria2Conf).
+				Placeholder("留空则读取 ~/.aria2/aria2.conf").
+				Style(s.Grow(1), s.Height(32), s.FontSize(12)).
+				OnChange(func() { a.settings.Aria2Conf = strings.TrimSpace(a.settingsS.Aria2Conf.Peek()) })
+			ui.Button("选择…").Style(s.Height(32)).OnClick(a.ChooseAria2Conf)
 		})
 	})
 

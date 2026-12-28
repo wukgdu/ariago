@@ -32,7 +32,7 @@ type addSignals struct {
 // settingsSignals are the settings widgets' values. Labels hold what a
 // Select shows; the plain Config keeps the values it stands for.
 type settingsSignals struct {
-	DownloadDir, Aria2, Secret               *ui.Signal[string]
+	DownloadDir, Aria2, Aria2Conf, Secret    *ui.Signal[string]
 	FileAlloc, Mode, Theme                   *ui.Signal[string]
 	GlobalDown, GlobalUp, MinSplitSize       *ui.Signal[string]
 	Proxy, ProxyUser, ProxyPass, UserAgent   *ui.Signal[string]
@@ -161,6 +161,7 @@ func (a *App) loadSettingsSignals() {
 		s := &settingsSignals{}
 		s.DownloadDir = ui.NewSignal("")
 		s.Aria2 = ui.NewSignal("")
+		s.Aria2Conf = ui.NewSignal("")
 		s.Secret = ui.NewSignal("")
 		s.FileAlloc = ui.NewSignal("")
 		s.Mode = ui.NewSignal("")
@@ -189,6 +190,7 @@ func (a *App) loadSettingsSignals() {
 	}
 	a.settingsS.DownloadDir.Set(c.DownloadDir)
 	a.settingsS.Aria2.Set(c.Aria2)
+	a.settingsS.Aria2Conf.Set(c.Aria2Conf)
 	a.settingsS.Secret.Set(c.Secret)
 	a.settingsS.FileAlloc.Set(pickLabel(fileAllocLabels, indexOf(fileAllocValues, c.FileAlloc)))
 	a.settingsS.Mode.Set(pickLabel(modeLabels, indexOf(modeValues, c.Mode)))
@@ -222,6 +224,7 @@ func (a *App) settingsFromSignals() Config {
 	c := a.settings
 	c.DownloadDir = s.DownloadDir.Peek()
 	c.Aria2 = s.Aria2.Peek()
+	c.Aria2Conf = strings.TrimSpace(s.Aria2Conf.Peek())
 	c.Secret = s.Secret.Peek()
 	c.FileAlloc = pickValue(fileAllocValues, indexOf(fileAllocLabels, s.FileAlloc.Peek()), c.FileAlloc)
 	c.Mode = pickValue(modeValues, indexOf(modeLabels, s.Mode.Peek()), c.Mode)
@@ -1499,13 +1502,14 @@ func (a *App) SaveSettings() {
 	c := a.settings
 	// A pasted secret often carries a trailing newline from the copy.
 	c.Secret = strings.TrimSpace(c.Secret)
+	c.Aria2Conf = strings.TrimSpace(c.Aria2Conf)
 	if err := c.Validate(); err != nil {
 		a.settingsErr.Set(true)
 		a.settingsMsg.Set(err.Error())
 		return
 	}
 	old := a.configCopy()
-	needRestart := c.Port != old.Port || c.Secret != old.Secret || c.Mode != old.Mode || c.Aria2 != old.Aria2
+	needRestart := c.Port != old.Port || c.Secret != old.Secret || c.Mode != old.Mode || c.Aria2 != old.Aria2 || c.Aria2Conf != old.Aria2Conf
 	if err := a.saveConfig(c); err != nil {
 		a.settingsErr.Set(true)
 		a.settingsMsg.Set("保存失败：" + err.Error())
@@ -1599,7 +1603,7 @@ func (a *App) HiddenToTray() {
 func (a *App) RestoreDefaultSettings() {
 	s := a.settings
 	def := DefaultConfig(s.DataDir, s.DownloadDir, filepath.Dir(s.LogFile))
-	def.Mode, def.Port, def.Secret, def.Aria2 = s.Mode, s.Port, s.Secret, s.Aria2
+	def.Mode, def.Port, def.Secret, def.Aria2, def.Aria2Conf = s.Mode, s.Port, s.Secret, s.Aria2, s.Aria2Conf
 	def.DataDir, def.DownloadDir = s.DataDir, s.DownloadDir
 	def.SessionFile, def.LogFile, def.HistoryFile = s.SessionFile, s.LogFile, s.HistoryFile
 	def.RecentDirs = s.RecentDirs
@@ -1680,6 +1684,29 @@ func (a *App) ChooseSettingsDir() {
 			a.uiUpdate(func() {
 				a.settings.DownloadDir = paths[0]
 				a.settingsS.DownloadDir.Set(paths[0])
+			})
+		}
+	}()
+}
+
+// ChooseAria2Conf picks an aria2.conf file for the managed daemon.
+func (a *App) ChooseAria2Conf() {
+	current := strings.TrimSpace(a.settings.Aria2Conf)
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:      a.win,
+			Title:       "选择 aria2.conf",
+			DefaultPath: current,
+		})
+		if err != nil {
+			a.toastf("无法打开文件选择器：%v", err)
+			return
+		}
+		if len(paths) > 0 {
+			path := paths[0]
+			a.uiUpdate(func() {
+				a.settings.Aria2Conf = path
+				a.settingsS.Aria2Conf.Set(path)
 			})
 		}
 	}()

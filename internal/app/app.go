@@ -405,6 +405,7 @@ func (a *App) daemonConfig() aria2.DaemonConfig {
 		Port:             port,
 		Secret:           secret,
 		Aria2Path:        a.cfg.Aria2,
+		Aria2Conf:        a.cfg.Aria2Conf,
 		DownloadDir:      a.cfg.DownloadDir,
 		SessionFile:      a.cfg.SessionFile,
 		LogFile:          a.cfg.LogFile,

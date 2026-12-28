@@ -146,3 +146,38 @@ func TestRuntimeConfKeepsUserConfig(t *testing.T) {
 		t.Fatalf("runtime conf mode = %o, want 600", st.Mode().Perm())
 	}
 }
+
+func TestRuntimeConfExplicitPath(t *testing.T) {
+	custom := filepath.Join(t.TempDir(), "custom.conf")
+	if err := os.WriteFile(custom, []byte("max-tries=7\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDaemon(DaemonConfig{
+		Secret:      "s3cret",
+		Aria2Conf:   custom,
+		SessionFile: filepath.Join(t.TempDir(), "aria2.session"),
+	})
+	path, err := d.writeRuntimeConf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "max-tries=7") || !strings.Contains(string(data), "rpc-secret=s3cret") {
+		t.Fatalf("runtime conf = %q, want custom config plus secret", data)
+	}
+}
+
+func TestRuntimeConfExplicitPathMissing(t *testing.T) {
+	d := NewDaemon(DaemonConfig{
+		Secret:      "s3cret",
+		Aria2Conf:   filepath.Join(t.TempDir(), "missing.conf"),
+		SessionFile: filepath.Join(t.TempDir(), "aria2.session"),
+	})
+	if _, err := d.writeRuntimeConf(); err == nil {
+		t.Fatal("missing explicit aria2.conf should fail")
+	}
+}

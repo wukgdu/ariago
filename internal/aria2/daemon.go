@@ -30,6 +30,7 @@ type DaemonConfig struct {
 	Port             int
 	Secret           string
 	Aria2Path        string
+	Aria2Conf        string
 	DownloadDir      string
 	SessionFile      string
 	LogFile          string
@@ -229,9 +230,23 @@ func (d *Daemon) start(ctx context.Context) error {
 // --conf-path replaces aria2's default config path.
 func (d *Daemon) writeRuntimeConf() (string, error) {
 	var data []byte
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if old, err := os.ReadFile(filepath.Join(home, ".aria2", "aria2.conf")); err == nil {
+	confPath := strings.TrimSpace(d.cfg.Aria2Conf)
+	explicit := confPath != ""
+	if explicit {
+		if strings.HasPrefix(confPath, "~/") || strings.HasPrefix(confPath, `~\`) {
+			if home, err := os.UserHomeDir(); err == nil && home != "" {
+				confPath = filepath.Join(home, confPath[2:])
+			}
+		}
+	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+		confPath = filepath.Join(home, ".aria2", "aria2.conf")
+	}
+	if confPath != "" {
+		old, err := os.ReadFile(confPath)
+		if err == nil {
 			data = old
+		} else if explicit {
+			return "", fmt.Errorf("无法读取 aria2.conf %s: %w", confPath, err)
 		} else if !os.IsNotExist(err) {
 			log.Printf("aria2: read default config: %v", err)
 		}

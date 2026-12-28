@@ -202,3 +202,24 @@ func TestBasicGlobalOptionsOmitsDownloadDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestAria2ConfSettingPersists(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir, dir, dir)
+	cfg.Aria2Conf = "  /tmp/custom-aria2.conf  "
+	cfg.Normalize(cfg)
+	if cfg.Aria2Conf != "/tmp/custom-aria2.conf" {
+		t.Fatalf("Aria2Conf = %q, want trimmed", cfg.Aria2Conf)
+	}
+	path := filepath.Join(dir, "config.json")
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadConfig(path, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Aria2Conf != "/tmp/custom-aria2.conf" {
+		t.Fatalf("loaded Aria2Conf = %q", loaded.Aria2Conf)
+	}
+}
