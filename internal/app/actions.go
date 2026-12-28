@@ -437,10 +437,6 @@ func (a *App) SubmitAdd() {
 		a.setAddError("分段大小应在 1M–1024M 之间")
 		return
 	}
-	if a.rpc() == nil {
-		a.setAddError("还没有连接 aria2，请稍后再试")
-		return
-	}
 	editing := a.editGID
 	skipped := 0
 	if editing == "" {
@@ -453,6 +449,10 @@ func (a *App) SubmitAdd() {
 			a.setAddError("多个链接分别下载时无法共用文件名，请清空文件名或勾选镜像合并")
 			return
 		}
+	}
+	if a.rpc() == nil {
+		a.setAddError("还没有连接 aria2，请稍后再试")
+		return
 	}
 	opts := a.addOptions(f, f.Mirror || len(urls) == 1)
 	a.addOpen.Set(false)

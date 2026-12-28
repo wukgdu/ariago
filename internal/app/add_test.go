@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -214,5 +215,18 @@ func TestAddOptionsTrimsDir(t *testing.T) {
 	f.Dir = "  /tmp/downloads  "
 	if got := a.addOptions(f, true)["dir"]; got != "/tmp/downloads" {
 		t.Fatalf("dir = %q, want trimmed path", got)
+	}
+}
+
+func TestSubmitAddRejectsSharedFilenameWithoutMirror(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.OpenAdd()
+	a.addS.URLs.Set("https://example.com/a.iso\nhttps://example.com/b.iso")
+	a.addS.Out.Set("same.iso")
+	a.SubmitAdd()
+	msg := a.addErr.Peek()
+	if !strings.Contains(msg, "无法共用文件名") {
+		t.Fatalf("addErr = %q, want shared filename explanation", msg)
 	}
 }
