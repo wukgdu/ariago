@@ -63,3 +63,21 @@ func TestApplyDropsStaleSelection(t *testing.T) {
 		t.Fatalf("selected = %q, want the first task", a.selected.Peek())
 	}
 }
+
+func TestSelectedTasksFollowListOrder(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	for _, gid := range []string{"g3", "g1", "g2"} {
+		task := &Task{GID: gid, Name: gid + ".iso", Status: "waiting"}
+		a.tasks = append(a.tasks, task)
+		a.byGID[gid] = task
+	}
+	a.sel.Add("g1")
+	a.sel.Add("g2")
+	a.sel.Add("g3")
+	got := namesOf(a.selectedTasks())
+	want := []string{"g3.iso", "g1.iso", "g2.iso"}
+	if !equalStrings(got, want) {
+		t.Fatalf("selected tasks = %v, want list order %v", got, want)
+	}
+}

@@ -982,10 +982,27 @@ func (a *App) selectedTask() *Task {
 
 func (a *App) selectedTasks() []*Task {
 	if a.sel.Len() > 0 {
-		var out []*Task
+		inSel := make(map[string]bool, a.sel.Len())
 		for _, gid := range a.sel.Keys() {
-			if t, ok := a.byGID[gid]; ok {
+			inSel[gid] = true
+		}
+		var out []*Task
+		for _, t := range a.tasks {
+			if inSel[t.GID] {
 				out = append(out, t)
+				delete(inSel, t.GID)
+			}
+		}
+		if len(inSel) > 0 {
+			rest := make([]string, 0, len(inSel))
+			for gid := range inSel {
+				rest = append(rest, gid)
+			}
+			sort.Strings(rest)
+			for _, gid := range rest {
+				if t, ok := a.byGID[gid]; ok {
+					out = append(out, t)
+				}
 			}
 		}
 		return out
