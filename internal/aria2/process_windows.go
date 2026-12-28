@@ -20,7 +20,7 @@ func containProcess(cmd *exec.Cmd) (kill func(), cleanup func()) {
 	if cmd.Process == nil {
 		return func() {}, func() {}
 	}
-	directKill := func() { _ = cmd.Process.Kill() }
+	directKill := func() { killProcessTree(uint32(cmd.Process.Pid)) }
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		log.Printf("aria2: create job object: %v", err)
@@ -64,4 +64,35 @@ func containProcess(cmd *exec.Cmd) (kill func(), cleanup func()) {
 		once.Do(func() { _ = windows.CloseHandle(job) })
 	}
 	return closeJob, closeJob
+}
+
+// killProcessTree terminates a process and descendants through a
+// Toolhelp snapshot when a Job Object could not be used.
+func killProcessTree(pid uint32) {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err == nil {
+		var entry windows.ProcessEntry32
+		entry.Size = uint32(unsafe.Sizeof(entry))
+		children := map[uint32][]uint32{}
+		for err := windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+			children[entry.ParentProcessID] = append(children[entry.ParentProcessID], entry.ProcessID)
+		}
+		_ = windows.CloseHandle(snapshot)
+		var kill func(uint32)
+		kill = func(id uint32) {
+			for _, child := range children[id] {
+				kill(child)
+			}
+			if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, id); err == nil {
+				_ = windows.TerminateProcess(h, 1)
+				_ = windows.CloseHandle(h)
+			}
+		}
+		kill(pid)
+		return
+	}
+	if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid); err == nil {
+		_ = windows.TerminateProcess(h, 1)
+		_ = windows.CloseHandle(h)
+	}
 }
