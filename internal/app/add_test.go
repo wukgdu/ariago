@@ -206,3 +206,13 @@ func TestAddOptionsRespectsPerServerSetting(t *testing.T) {
 		t.Fatalf("max-connection-per-server = %v, want the task's 8", got)
 	}
 }
+
+func TestAddOptionsTrimsDir(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	f := a.newAddForm()
+	f.Dir = "  /tmp/downloads  "
+	if got := a.addOptions(f, true)["dir"]; got != "/tmp/downloads" {
+		t.Fatalf("dir = %q, want trimmed path", got)
+	}
+}

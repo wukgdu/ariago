@@ -696,7 +696,7 @@ func (a *App) addOptions(f AddForm, single bool) map[string]any {
 	}
 	maxConn = max(1, min(maxConn, 16))
 	opts := map[string]any{
-		"dir":                              f.Dir,
+		"dir":                              strings.TrimSpace(f.Dir),
 		"split":                            strconv.Itoa(max(1, min(f.Split, 64))),
 		"max-connection-per-server":        strconv.Itoa(maxConn),
 		"min-split-size":                   strconv.FormatInt(minSplit, 10),
