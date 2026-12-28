@@ -47,14 +47,15 @@ type DaemonConfig struct {
 
 // Daemon owns the aria2c process when it starts one.
 type Daemon struct {
-	cfg     DaemonConfig
-	client  *Client
-	cmd     *exec.Cmd
-	logFile *os.File
-	owned   bool
-	version string
-	done    chan error
-	once    sync.Once
+	cfg        DaemonConfig
+	client     *Client
+	cmd        *exec.Cmd
+	logFile    *os.File
+	owned      bool
+	version    string
+	done       chan error
+	once       sync.Once
+	secretFile string
 }
 
 // NewDaemon creates a manager for the aria2 described by cfg.
@@ -170,7 +171,28 @@ func (d *Daemon) start(ctx context.Context) error {
 		d.logFile = f
 	}
 
-	cmd := exec.Command(binary, d.args()...)
+	args := d.args()
+	if d.cfg.Secret != "" {
+		f, err := os.CreateTemp("", "ariago-aria2-*.conf")
+		if err != nil {
+			d.closeLog()
+			return fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+		}
+		if _, err := f.WriteString("rpc-secret=" + d.cfg.Secret + "\n"); err != nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+			d.closeLog()
+			return fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(f.Name())
+			d.closeLog()
+			return fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+		}
+		d.secretFile = f.Name()
+		args = append(args, "--conf-path="+d.secretFile)
+	}
+	cmd := exec.Command(binary, args...)
 	cmd.Stdout = d.logFile
 	cmd.Stderr = d.logFile
 	configureProcess(cmd)
@@ -224,9 +246,6 @@ func (d *Daemon) args() []string {
 		"--summary-interval=0",
 		"--console-log-level=warn",
 		"--seed-time=0",
-	}
-	if d.cfg.Secret != "" {
-		args = append(args, "--rpc-secret="+d.cfg.Secret)
 	}
 	if d.cfg.DownloadDir != "" {
 		args = append(args, "--dir="+d.cfg.DownloadDir)
@@ -286,6 +305,10 @@ func (d *Daemon) closeLog() {
 	if d.logFile != nil {
 		_ = d.logFile.Close()
 		d.logFile = nil
+	}
+	if d.secretFile != "" {
+		_ = os.Remove(d.secretFile)
+		d.secretFile = ""
 	}
 }
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -128,5 +129,24 @@ func TestSettingsApplyingState(t *testing.T) {
 	}
 	if !tt.HasText("应用中…") {
 		t.Fatal("the save button does not show the applying state")
+	}
+}
+
+func TestConfigSaveOwnerOnlyAndAtomic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	cfg := DefaultConfig(dir, dir, dir)
+	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("config mode = %o, want 600", st.Mode().Perm())
 	}
 }

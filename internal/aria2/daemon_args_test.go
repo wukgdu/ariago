@@ -35,3 +35,10 @@ func TestDaemonArgsOmitMinSplitWhenUnset(t *testing.T) {
 		t.Fatalf("args = %q, want no --min-split-size", args)
 	}
 }
+
+func TestDaemonArgsHideSecret(t *testing.T) {
+	d := NewDaemon(DaemonConfig{Port: 6800, Secret: "topsecret", Split: 1, FileAllocation: "none"})
+	if args := strings.Join(d.args(), " "); strings.Contains(args, "topsecret") || strings.Contains(args, "--rpc-secret") {
+		t.Fatalf("args = %q, secret must not appear on the command line", args)
+	}
+}
