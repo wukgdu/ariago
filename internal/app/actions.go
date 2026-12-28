@@ -1230,17 +1230,27 @@ func (a *App) TogglePauseAll() {
 func (a *App) ClearFinished() {
 	a.confirmShowFiles = false
 	a.Confirm("清除已完成记录", "将清除列表里的完成、失败记录和 aria2 的下载结果，已下载的文件不会被删除。", true, func() {
-		a.runCmd("已清除记录", func(ctx context.Context, c *aria2.Client) error {
-			_ = c.PurgeDownloadResult(ctx)
-			return nil
-		})
-		a.hist.Clear()
-		a.recorded = map[string]bool{}
-		a.uiUpdate(func() {
-			a.sel.Clear()
-			a.selected.Set("")
-		})
-		a.RefreshNow()
+		c := a.rpc()
+		if c == nil {
+			a.toastf("还没有连接 aria2")
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if err := c.PurgeDownloadResult(ctx); err != nil {
+				a.toastf("清除记录失败：%v", err)
+				return
+			}
+			a.hist.Clear()
+			a.uiUpdate(func() {
+				a.recorded = map[string]bool{}
+				a.sel.Clear()
+				a.selected.Set("")
+			})
+			a.toastf("已清除记录")
+			a.RefreshNow()
+		}()
 	})
 }
 
