@@ -191,6 +191,12 @@ func (h *History) trim() {
 	if len(h.entries) <= h.limit {
 		return
 	}
+	sort.SliceStable(h.entries, func(i, j int) bool {
+		if h.entries[i].FinishedAt.Equal(h.entries[j].FinishedAt) {
+			return false
+		}
+		return h.entries[i].FinishedAt.Before(h.entries[j].FinishedAt)
+	})
 	excess := len(h.entries) - h.limit
 	h.entries = append([]HistoryEntry(nil), h.entries[excess:]...)
 	h.reindex()

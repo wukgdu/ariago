@@ -144,3 +144,19 @@ func TestVerifyChecksumInvalidatesStaleRun(t *testing.T) {
 		t.Fatalf("state = seq %d computing %v result %v err %q", st.Seq, st.Computing, st.HasResult, st.Err)
 	}
 }
+
+func TestHistoryTrimKeepsNewestByFinishedAt(t *testing.T) {
+	now := time.Now()
+	h := &History{limit: 2, byGID: map[string]int{}}
+	h.entries = []HistoryEntry{
+		{GID: "new", FinishedAt: now},
+		{GID: "old", FinishedAt: now.Add(-time.Hour)},
+		{GID: "mid", FinishedAt: now.Add(-time.Minute)},
+	}
+	h.reindex()
+	h.trim()
+	got := h.Entries()
+	if len(got) != 2 || got[0].GID != "new" || got[1].GID != "mid" {
+		t.Fatalf("entries = %+v, want newest two", got)
+	}
+}
