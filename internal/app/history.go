@@ -128,6 +128,18 @@ func (h *History) Entries() []HistoryEntry {
 	return out
 }
 
+// SetLimit applies a new retention limit to the stored entries.
+func (h *History) SetLimit(limit int) {
+	if limit < 50 {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.limit = limit
+	h.trim()
+	h.saveLocked()
+}
+
 // Remove forgets one entry.
 func (h *History) Remove(gid string) {
 	h.mu.Lock()

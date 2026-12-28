@@ -308,6 +308,10 @@ func (c Config) GlobalOptions() map[string]any {
 		up = "0"
 	}
 	return map[string]any{
+		"dir":                        c.DownloadDir,
+		"split":                      fmt.Sprint(min(max(c.Split, 1), 64)),
+		"max-connection-per-server":  fmt.Sprint(min(max(c.MaxConnPerSrv, 1), 16)),
+		"min-split-size":             fmt.Sprint(c.MinSplitBytes()),
 		"max-concurrent-downloads":   fmt.Sprint(c.MaxConcurrent),
 		"file-allocation":            c.FileAlloc,
 		"max-tries":                  fmt.Sprint(c.MaxTries),

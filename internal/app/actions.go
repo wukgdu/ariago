@@ -1569,6 +1569,9 @@ func (a *App) saveConfig(c Config) error {
 	c.SplitPercent = a.splitPct.Peek()
 	a.setConfig(c)
 	a.showPane = c.ShowDetail
+	if a.hist != nil {
+		a.hist.SetLimit(c.HistoryLimit)
+	}
 	a.bump()
 	return c.Save(a.cfgPath)
 }

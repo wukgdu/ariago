@@ -150,3 +150,36 @@ func TestConfigSaveOwnerOnlyAndAtomic(t *testing.T) {
 		t.Fatalf("config mode = %o, want 600", st.Mode().Perm())
 	}
 }
+
+func TestGlobalOptionsIncludeDownloadDefaults(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir, dir, dir)
+	cfg.Split = 8
+	cfg.MaxConnPerSrv = 4
+	cfg.MinSplitSize = "2M"
+	opts := cfg.GlobalOptions()
+	for k, want := range map[string]string{
+		"dir": dir, "split": "8", "max-connection-per-server": "4", "min-split-size": "2097152",
+	} {
+		if opts[k] != want {
+			t.Errorf("GlobalOptions[%q] = %v, want %q", k, opts[k], want)
+		}
+	}
+}
+
+func TestHistoryLimitAppliedOnSave(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir, dir, dir)
+	cfg.HistoryLimit = 100
+	a := New(cfg, filepath.Join(dir, "config.json"))
+	for i := 0; i < 60; i++ {
+		a.hist.Record(HistoryEntry{GID: string(rune('a'+i%26)) + string(rune('0'+i/26)), Name: "x", Status: "complete"})
+	}
+	cfg.HistoryLimit = 50
+	if err := a.saveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(a.hist.Entries()); got != 50 {
+		t.Fatalf("history entries = %d, want 50", got)
+	}
+}
