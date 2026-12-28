@@ -62,19 +62,22 @@ func (a *App) addDialog() {
 						ui.Row().Style(s.Gap(8)).Children(func() {
 							ui.TextInput(a.addS.Dir).
 								Style(s.Grow(1), s.Height(34), s.FontSize(12)).
+								ReadOnly(editing).
 								OnChange(func() { a.add.Dir = a.addS.Dir.Peek() })
-							if dirs := a.addDirChoices(); len(dirs) > 1 {
-								ui.PopoverMenuButton("最近", func(m *ui.Menu) {
-									for _, d := range dirs {
-										dir := d
-										m.Item(ShortPath(dir)).OnClick(func() {
-											a.add.Dir = dir
-											a.addS.Dir.Set(dir)
-										})
-									}
-								}).Style(s.Height(34))
+							if !editing {
+								if dirs := a.addDirChoices(); len(dirs) > 1 {
+									ui.PopoverMenuButton("最近", func(m *ui.Menu) {
+										for _, d := range dirs {
+											dir := d
+											m.Item(ShortPath(dir)).OnClick(func() {
+												a.add.Dir = dir
+												a.addS.Dir.Set(dir)
+											})
+										}
+									}).Style(s.Height(34))
+								}
+								ui.Button("选择…").Style(s.Height(34)).OnClick(a.ChooseAddDir)
 							}
-							ui.Button("选择…").Style(s.Height(34)).OnClick(a.ChooseAddDir)
 						})
 					})
 
@@ -83,6 +86,7 @@ func (a *App) addDialog() {
 							ui.TextInput(a.addS.Out).
 								Placeholder("留空则按服务器返回的文件名").
 								Style(s.Grow(1), s.Height(34), s.FontSize(12)).
+								ReadOnly(editing).
 								OnChange(func() { a.add.Out = a.addS.Out.Peek() })
 
 						}).Style(s.Grow(1))
