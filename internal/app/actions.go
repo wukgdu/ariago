@@ -1857,6 +1857,9 @@ func deleteTaskFiles(t *Task) error {
 			continue
 		}
 		for _, path := range []string{p, p + ".aria2"} {
+			if !insideDir(t.Dir, path) {
+				continue
+			}
 			var err error
 			for attempt := 0; attempt < 3; attempt++ {
 				err = os.Remove(path)

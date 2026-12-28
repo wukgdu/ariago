@@ -174,3 +174,26 @@ func TestHistorySaveOwnerOnly(t *testing.T) {
 		t.Fatalf("history mode = %o, want 600", st.Mode().Perm())
 	}
 }
+
+func TestDeleteTaskFilesSkipsEscapingControlLink(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	outFile := filepath.Join(outside, "keep.txt")
+	if err := os.WriteFile(outFile, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "file.bin.aria2")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	task := &Task{Dir: dir, Files: []aria2.File{{Path: filepath.Join(dir, "file.bin")}}}
+	if err := deleteTaskFiles(task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatalf("symlink pointing outside should be left untouched: %v", err)
+	}
+	if _, err := os.Stat(outFile); err != nil {
+		t.Fatalf("outside file was affected: %v", err)
+	}
+}
