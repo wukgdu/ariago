@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -889,7 +891,17 @@ func (a *App) addMetalinkFile(path string) {
 		a.toastf("还没有连接 aria2")
 		return
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		a.toastf("无法读取 Metalink：%v", err)
+		return
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Mode().IsRegular() && st.Size() > 8<<20 {
+		a.toastf("Metalink 文件太大")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 8<<20+1))
 	if err != nil {
 		a.toastf("无法读取 Metalink：%v", err)
 		return
@@ -951,16 +963,21 @@ func (a *App) HandleDroppedFiles(files []string) {
 }
 
 func readURLFile(path string) string {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return ""
 	}
-	if len(data) > 1<<20 {
-		data = data[:1<<20]
-	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	total := 0
 	var urls []string
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		total += len(line) + 1
+		if total > 1<<20 {
+			break
+		}
 		lower := strings.ToLower(line)
 		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") ||
 			strings.HasPrefix(lower, "ftp://") || strings.HasPrefix(lower, "sftp://") {
