@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,6 +60,10 @@ func TestAverageSpeedAndFinish(t *testing.T) {
 	zero := &Task{}
 	if zero.AverageSpeed() != 0 || zero.FinishedTime() != "—" {
 		t.Fatal("zero task should have no average or finish time")
+	}
+	huge := &Task{Total: math.MaxInt64, AddedAt: now.Add(-time.Microsecond), FinishedAt: now}
+	if got := huge.AverageSpeed(); got != math.MaxInt64 {
+		t.Fatalf("huge average = %d, want clamp to MaxInt64", got)
 	}
 }
 

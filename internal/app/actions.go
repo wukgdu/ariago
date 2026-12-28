@@ -611,6 +611,7 @@ func restoreOptions(cfg Config, old map[string]string, status string) map[string
 // recordEditRecovery keeps a task's link in history while its edit stops
 // it, so a crash before the new request leaves something to retry.
 func (a *App) recordEditRecovery(gid string, st aria2.Status, urls []string) {
+	now := time.Now()
 	a.hist.Record(HistoryEntry{
 		GID:          gid,
 		Name:         st.Name(),
@@ -621,8 +622,8 @@ func (a *App) recordEditRecovery(gid string, st aria2.Status, urls []string) {
 		Bitfield:     st.Bitfield,
 		Status:       "error",
 		ErrorMessage: "修改下载参数时任务被中断，可重试恢复",
-		AddedAt:      time.Now(),
-		FinishedAt:   time.Now(),
+		AddedAt:      now,
+		FinishedAt:   now,
 	})
 }
 

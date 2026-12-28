@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -104,7 +105,11 @@ func (t *Task) AverageSpeed() int64 {
 	if t.Total <= 0 || t.AddedAt.IsZero() || t.FinishedAt.IsZero() || !t.FinishedAt.After(t.AddedAt) {
 		return 0
 	}
-	return int64(float64(t.Total) / t.FinishedAt.Sub(t.AddedAt).Seconds())
+	v := float64(t.Total) / t.FinishedAt.Sub(t.AddedAt).Seconds()
+	if math.IsInf(v, 0) || math.IsNaN(v) || v >= float64(math.MaxInt64) {
+		return math.MaxInt64
+	}
+	return int64(v)
 }
 
 // FinishedTime is the completion time in local time, or "—".
