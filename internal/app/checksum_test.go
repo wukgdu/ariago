@@ -90,4 +90,21 @@ func TestDeleteTaskFiles(t *testing.T) {
 	if _, err := os.Stat(out); err != nil {
 		t.Fatalf("file outside the task directory was deleted: %v", err)
 	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("download directory itself was deleted: %v", err)
+	}
+	link := filepath.Join(dir, "link.bin")
+	if err := os.Symlink(out, link); err != nil {
+		t.Fatal(err)
+	}
+	task = &Task{Dir: dir, Files: []aria2.File{{Path: link}, {Path: dir}}}
+	if err := deleteTaskFiles(task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Fatalf("symlink target outside the task directory was deleted: %v", err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("download directory itself was deleted: %v", err)
+	}
 }

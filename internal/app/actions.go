@@ -1811,11 +1811,26 @@ func deleteTaskFiles(t *Task) error {
 }
 
 func insideDir(dir, path string) bool {
-	rel, err := filepath.Rel(filepath.Clean(dir), path)
+	dir = filepath.Clean(dir)
+	path = filepath.Clean(path)
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return false
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return false
 	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		parent, perr := filepath.EvalSymlinks(filepath.Dir(path))
+		if perr != nil {
+			return false
+		}
+		realPath = filepath.Join(parent, filepath.Base(path))
+	}
+	rel, err = filepath.Rel(realDir, realPath)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }
 
 func shorten(s string, n int) string {
