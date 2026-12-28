@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -101,15 +102,28 @@ func setup() {
 	cfgPath := filepath.Join(dataDir, "config.json")
 	def := app.DefaultConfig(dataDir, downloads, logs)
 	cfg, err := app.LoadConfig(cfgPath, def)
+	loadFailed := false
 	if err != nil {
 		log.Println("config:", err)
+		if _, statErr := os.Stat(cfgPath); statErr == nil {
+			bad := cfgPath + ".bad"
+			_ = os.Remove(bad)
+			if bErr := os.Rename(cfgPath, bad); bErr != nil {
+				log.Println("backup config:", bErr)
+			} else {
+				log.Println("config backed up to", bad)
+			}
+		}
 		cfg = def
+		loadFailed = true
 	}
 	if err := app.MakeDirs(cfg); err != nil {
 		log.Println("mkdir:", err)
 	}
-	if err := cfg.Save(cfgPath); err != nil {
-		log.Println("save config:", err)
+	if !loadFailed {
+		if err := cfg.Save(cfgPath); err != nil {
+			log.Println("save config:", err)
+		}
 	}
 
 	a := app.New(cfg, cfgPath)
