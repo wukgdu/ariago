@@ -469,6 +469,8 @@ func (a *App) SubmitAdd() {
 	go a.addURLs(urls, f.Mirror, opts, skipped)
 }
 
+var editReleaseTimeout = 5 * time.Second
+
 // editAndResume stops a task and adds it again with the settings just
 // edited. aria2 fixes a download's options when it is added, so a new
 // request is the only way to change them; the file and its .aria2 control
@@ -519,7 +521,7 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 			removed = true
 			// The file must be free before the new request opens it.
 			released := false
-			deadline := time.Now().Add(5 * time.Second)
+			deadline := time.Now().Add(editReleaseTimeout)
 			for {
 				st, err := c.TellStatus(ctx, gid)
 				if err == nil && st.Status == "removed" {
@@ -532,7 +534,7 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 				time.Sleep(100 * time.Millisecond)
 			}
 			if !released {
-				ctxErr = fmt.Errorf("旧任务没有在 5 秒内停止")
+				ctxErr = fmt.Errorf("旧任务没有在 %s 内停止", editReleaseTimeout)
 			}
 		}
 	}

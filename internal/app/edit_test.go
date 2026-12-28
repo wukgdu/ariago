@@ -472,3 +472,68 @@ func TestEditKeepsQueuePosition(t *testing.T) {
 		t.Fatalf("position = %s, want the old waiting index 2", position)
 	}
 }
+
+func TestEditWaitTimeoutRestoresOldTask(t *testing.T) {
+	oldTimeout := editReleaseTimeout
+	editReleaseTimeout = 50 * time.Millisecond
+	defer func() { editReleaseTimeout = oldTimeout }()
+
+	var mu sync.Mutex
+	adds := 0
+	var addOpts []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var one struct {
+			Method string            `json:"method"`
+			Params []json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(body, &one); err == nil && one.Method != "" {
+			mu.Lock()
+			defer mu.Unlock()
+			switch one.Method {
+			case "aria2.tellStatus":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"gid":"old","status":"active","dir":"/data"}}`))
+			case "aria2.getOption":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"dir":"/data","out":"file.iso","all-proxy":"http://old:7890/"}}`))
+			case "aria2.remove":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"old"}`))
+			case "aria2.addUri":
+				adds++
+				var o map[string]any
+				if len(one.Params) > 2 {
+					_ = json.Unmarshal(one.Params[2], &o)
+				}
+				addOpts = append(addOpts, o)
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"restored"}`))
+			case "aria2.removeDownloadResult":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			default:
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"OK"}`))
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"jsonrpc":"2.0","id":"active","result":[]},
+			{"jsonrpc":"2.0","id":"waiting","result":[]},
+			{"jsonrpc":"2.0","id":"stopped","result":[]}
+		]`))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.setRPC(nil, aria2.NewClient("127.0.0.1", port, "secret"), "1.37.0")
+
+	opts := map[string]any{"dir": "/data", "out": "file.iso", "continue": "true", "auto-file-renaming": "false", "all-proxy": "bad"}
+	a.editAndResume("old", []string{"https://example.com/file.iso"}, opts)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if adds != 1 {
+		t.Fatalf("adds = %d, want only the rollback add", adds)
+	}
+	if addOpts[0]["all-proxy"] != "http://old:7890/" || addOpts[0]["out"] != "file.iso" {
+		t.Fatalf("rollback options = %v, want restored old task", addOpts[0])
+	}
+}
