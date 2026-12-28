@@ -1074,7 +1074,6 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 		for i := range snaps {
 			t := &snaps[i]
 			if t.History || t.Status == "complete" || t.Status == "error" {
-				a.hist.Remove(t.GID)
 				if err := c.RemoveDownloadResult(ctx, t.GID); err != nil && !aria2.IsNotFound(err) {
 					failedCount++
 					if len(failed) < 3 {
@@ -1082,6 +1081,7 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 					}
 					continue
 				}
+				a.hist.Remove(t.GID)
 				removed[i] = true
 				continue
 			}
@@ -1093,6 +1093,26 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 				continue
 			}
 			removed[i] = true
+		}
+		var removedSnaps []Task
+		for i := range snaps {
+			if removed[i] {
+				removedSnaps = append(removedSnaps, snaps[i])
+			}
+		}
+		if len(removedSnaps) > 0 {
+			a.uiUpdate(func() {
+				for i := range removedSnaps {
+					t := &removedSnaps[i]
+					if t.GID == a.selected.Peek() {
+						a.selected.Set("")
+					}
+					if t.History {
+						delete(a.byGID, t.GID)
+					}
+					a.sel.Delete(t.GID)
+				}
+			})
 		}
 		var fileFailed []string
 		if removeFiles {
@@ -1123,18 +1143,6 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 			a.toastf("任务已移除")
 		}
 		return nil
-	})
-	a.uiUpdate(func() {
-		for i := range snaps {
-			t := &snaps[i]
-			if t.GID == a.selected.Peek() {
-				a.selected.Set("")
-			}
-			if t.History {
-				delete(a.byGID, t.GID)
-			}
-			a.sel.Delete(t.GID)
-		}
 	})
 }
 
