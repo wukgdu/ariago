@@ -176,24 +176,13 @@ func (d *Daemon) start(ctx context.Context) error {
 
 	args := d.args()
 	if d.cfg.Secret != "" {
-		f, err := os.CreateTemp("", "ariago-aria2-*.conf")
+		path, err := d.writeRuntimeConf()
 		if err != nil {
 			d.closeLog()
-			return fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+			return err
 		}
-		if _, err := f.WriteString("rpc-secret=" + d.cfg.Secret + "\n"); err != nil {
-			_ = f.Close()
-			_ = os.Remove(f.Name())
-			d.closeLog()
-			return fmt.Errorf("无法写入 aria2 临时配置: %w", err)
-		}
-		if err := f.Close(); err != nil {
-			_ = os.Remove(f.Name())
-			d.closeLog()
-			return fmt.Errorf("无法写入 aria2 临时配置: %w", err)
-		}
-		d.secretFile = f.Name()
-		args = append(args, "--conf-path="+d.secretFile)
+		d.secretFile = path
+		args = append(args, "--conf-path="+path)
 	}
 	cmd := exec.Command(binary, args...)
 	cmd.Stdout = d.logFile
@@ -223,12 +212,60 @@ func (d *Daemon) start(ctx context.Context) error {
 		cancel()
 		if err == nil {
 			d.version = v.Version
+			if d.secretFile != "" {
+				_ = os.Remove(d.secretFile)
+				d.secretFile = ""
+			}
 			return nil
 		}
 		time.Sleep(120 * time.Millisecond)
 	}
 	d.Stop()
 	return fmt.Errorf("aria2c 没有在 10 秒内就绪\n%s", d.tailLog())
+}
+
+// writeRuntimeConf writes a temporary aria2 config with our secret while
+// keeping the contents of the user's default aria2.conf, since passing
+// --conf-path replaces aria2's default config path.
+func (d *Daemon) writeRuntimeConf() (string, error) {
+	var data []byte
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if old, err := os.ReadFile(filepath.Join(home, ".aria2", "aria2.conf")); err == nil {
+			data = old
+		} else if !os.IsNotExist(err) {
+			log.Printf("aria2: read default config: %v", err)
+		}
+	}
+	var buf strings.Builder
+	if len(data) > 0 {
+		buf.Write(data)
+		if !strings.HasSuffix(string(data), "\n") {
+			buf.WriteByte('\n')
+		}
+	}
+	buf.WriteString("rpc-secret=" + d.cfg.Secret + "\n")
+	dir := os.TempDir()
+	if d.cfg.SessionFile != "" {
+		dir = filepath.Dir(d.cfg.SessionFile)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+		}
+	}
+	f, err := os.CreateTemp(dir, "ariago-aria2-*.conf")
+	if err != nil {
+		return "", fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+	}
+	path := f.Name()
+	if _, err := f.WriteString(buf.String()); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return "", fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", fmt.Errorf("无法写入 aria2 临时配置: %w", err)
+	}
+	return path, nil
 }
 
 // args builds the aria2c command line, clamped to what aria2 accepts:

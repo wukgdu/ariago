@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,6 +59,9 @@ func TestDaemonIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Stop()
+	if d.secretFile != "" {
+		t.Fatal("temporary aria2 config was not removed after startup")
+	}
 	if d.Version() == "" {
 		t.Fatal("no version")
 	}
@@ -99,5 +103,38 @@ func TestDaemonIntegration(t *testing.T) {
 	d.Stop()
 	if PortOpen("127.0.0.1", port) {
 		t.Fatal("port still open after Stop")
+	}
+}
+
+func TestRuntimeConfKeepsUserConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.MkdirAll(filepath.Join(home, ".aria2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	userConf := filepath.Join(home, ".aria2", "aria2.conf")
+	if err := os.WriteFile(userConf, []byte("max-tries=9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDaemon(DaemonConfig{Secret: "s3cret", SessionFile: filepath.Join(t.TempDir(), "aria2.session")})
+	path, err := d.writeRuntimeConf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "max-tries=9") || !strings.Contains(string(data), "rpc-secret=s3cret") {
+		t.Fatalf("runtime conf = %q, want user config plus secret", data)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("runtime conf mode = %o, want 600", st.Mode().Perm())
 	}
 }
