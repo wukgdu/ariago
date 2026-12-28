@@ -995,15 +995,19 @@ func (a *App) Reconnect() {
 	if a.cancel != nil {
 		a.cancel()
 	}
-	if d := a.daemonHandle(); d != nil {
-		go d.Stop()
-	}
+	old := a.daemonHandle()
+	a.setRPC(nil, nil, "")
 	a.uiUpdate(func() {
 		a.conn = ConnConnecting
 		a.connErr = ""
 	})
 	a.ctx, a.cancel = context.WithCancel(context.Background())
-	go a.connectLoop(a.ctx)
+	go func() {
+		if old != nil && old.Owned() {
+			old.Stop()
+		}
+		a.connectLoop(a.ctx)
+	}()
 }
 
 func (a *App) notify(t *Task, ok bool) {
