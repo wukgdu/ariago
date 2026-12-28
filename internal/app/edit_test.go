@@ -91,6 +91,8 @@ func TestEditAndResumeSequence(t *testing.T) {
 					status = "removed"
 				}
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"status":"` + status + `"}}`))
+			case "aria2.getOption":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"dir":"/data","out":"file.iso"}}`))
 			case "aria2.remove":
 				events = append(events, "remove")
 				removed = true
@@ -432,6 +434,8 @@ func TestEditKeepsQueuePosition(t *testing.T) {
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":[
 					{"gid":"a","status":"waiting"},{"gid":"b","status":"waiting"},{"gid":"old","status":"paused"}
 				]}`))
+			case "aria2.getOption":
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":{"dir":"/data","out":"file.iso"}}`))
 			case "aria2.remove":
 				removed = true
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"ariago","result":"old"}`))

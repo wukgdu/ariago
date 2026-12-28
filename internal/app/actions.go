@@ -336,7 +336,11 @@ func (a *App) OpenEdit(t *Task) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		opts, _ := c.GetOption(ctx, gid)
+		opts, err := c.GetOption(ctx, gid)
+		if err != nil {
+			a.toastf("无法读取任务参数：%v", err)
+			return
+		}
 		a.uiUpdate(func() {
 			a.add = a.editAddForm(&snap, opts)
 			a.editGID = gid
@@ -473,7 +477,11 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 	defer cancel()
 
 	st, statErr := c.TellStatus(ctx, gid)
-	oldOpts, _ := c.GetOption(ctx, gid)
+	oldOpts, optErr := c.GetOption(ctx, gid)
+	if statErr == nil && optErr != nil {
+		a.toastf("无法读取任务参数：%v", optErr)
+		return
+	}
 	oldStatus := ""
 	var oldInfo aria2.Status
 	removed := false
