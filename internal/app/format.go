@@ -110,11 +110,18 @@ func ParseSize(s string) (int64, error) {
 	default:
 		s = strings.TrimSuffix(s, "B")
 	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	if err != nil || v < 0 {
+	if strings.Contains(s, "_") {
 		return 0, fmt.Errorf("无法识别的大小：%q", s)
 	}
-	return int64(math.Round(v * mult)), nil
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0, fmt.Errorf("无法识别的大小：%q", s)
+	}
+	scaled := v * mult
+	if math.IsNaN(scaled) || math.IsInf(scaled, 0) || math.Round(scaled) >= float64(math.MaxInt64) {
+		return 0, fmt.Errorf("大小超出范围：%q", s)
+	}
+	return int64(math.Round(scaled)), nil
 }
 
 // LimitString renders bytes per second for aria2, where 0 is unlimited.

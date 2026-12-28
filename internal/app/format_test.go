@@ -44,8 +44,10 @@ func TestParseSize(t *testing.T) {
 			t.Errorf("ParseSize(%q) = %d, want %d", in, got, want)
 		}
 	}
-	if _, err := ParseSize("abc"); err == nil {
-		t.Error("ParseSize(abc) should fail")
+	for _, bad := range []string{"abc", "NaN", "Inf", "-Inf", "1e30", "1_000"} {
+		if _, err := ParseSize(bad); err == nil {
+			t.Errorf("ParseSize(%q) should fail", bad)
+		}
 	}
 }
 
