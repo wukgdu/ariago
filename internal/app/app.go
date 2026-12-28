@@ -500,7 +500,12 @@ func (a *App) pollLoop(ctx context.Context) {
 				a.connErr = err.Error()
 			})
 			if failures >= 3 {
-				// The process may have exited; try to attach or start again.
+				// The process may have exited; stop the old handle so its
+				// managed process does not become an orphan, then attach
+				// or start again.
+				if old := a.daemonHandle(); old != nil {
+					old.Stop()
+				}
 				d := aria2.NewDaemon(a.daemonConfig())
 				if err := d.Ensure(ctx); err == nil {
 					a.setRPC(d, d.Client(), d.Version())
