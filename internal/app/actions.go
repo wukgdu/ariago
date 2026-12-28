@@ -485,6 +485,7 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 	oldStatus := ""
 	var oldInfo aria2.Status
 	removed := false
+	var ctxErr error
 	position := -1
 	if statErr == nil {
 		oldInfo = st
@@ -511,13 +512,21 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 			}
 			removed = true
 			// The file must be free before the new request opens it.
+			released := false
 			deadline := time.Now().Add(5 * time.Second)
-			for time.Now().Before(deadline) {
+			for {
 				st, err := c.TellStatus(ctx, gid)
-				if err != nil || st.Status == "removed" {
+				if err == nil && st.Status == "removed" {
+					released = true
+					break
+				}
+				if time.Now().After(deadline) {
 					break
 				}
 				time.Sleep(100 * time.Millisecond)
+			}
+			if !released {
+				ctxErr = fmt.Errorf("旧任务没有在 5 秒内停止")
 			}
 		}
 	}
@@ -530,7 +539,13 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		opts["auto-file-renaming"] = "true"
 	}
 
-	newGID, err := c.AddURIAt(ctx, urls, opts, position)
+	var newGID string
+	var err error
+	if ctxErr != nil {
+		err = ctxErr
+	} else {
+		newGID, err = c.AddURIAt(ctx, urls, opts, position)
+	}
 	if err != nil {
 		if removed {
 			// The old task is gone but its files remain: add it back with
