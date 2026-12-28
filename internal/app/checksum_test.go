@@ -108,3 +108,20 @@ func TestDeleteTaskFiles(t *testing.T) {
 		t.Fatalf("download directory itself was deleted: %v", err)
 	}
 }
+
+func TestLoadHistoryBacksUpCorruptFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history.json")
+	if err := os.WriteFile(path, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := LoadHistory(path, 500)
+	h.Record(HistoryEntry{GID: "g", Name: "file.iso", Status: "complete"})
+	bad, err := os.ReadFile(path + ".bad")
+	if err != nil || string(bad) != "{bad" {
+		t.Fatalf("backup = %q, %v", bad, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) == "{bad" {
+		t.Fatalf("history was not replaced after backup: %q, %v", data, err)
+	}
+}

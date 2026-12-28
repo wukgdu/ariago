@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,10 +49,14 @@ func LoadHistory(path string, limit int) *History {
 	h := &History{path: path, limit: limit, byGID: map[string]int{}}
 	data, err := os.ReadFile(path)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			h.backupBroken(path)
+		}
 		return h
 	}
 	var f historyFile
 	if err := json.Unmarshal(data, &f); err != nil {
+		h.backupBroken(path)
 		return h
 	}
 	for _, e := range f.Entries {
@@ -65,6 +71,18 @@ func LoadHistory(path string, limit int) *History {
 	}
 	h.trim()
 	return h
+}
+
+// backupBroken keeps a history file that cannot be read from being
+// overwritten by the next save.
+func (h *History) backupBroken(path string) {
+	bad := path + ".bad"
+	_ = os.Remove(bad)
+	if err := os.Rename(path, bad); err != nil {
+		log.Printf("history: backup %s: %v", path, err)
+		return
+	}
+	log.Printf("history: unreadable history backed up to %s", bad)
 }
 
 // Record adds or updates a finished download. It writes the file at once:
