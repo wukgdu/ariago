@@ -125,3 +125,17 @@ func TestLoadHistoryBacksUpCorruptFile(t *testing.T) {
 		t.Fatalf("history was not replaced after backup: %q, %v", data, err)
 	}
 }
+
+func TestVerifyChecksumInvalidatesStaleRun(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	st := a.checksumState("g")
+	st.Seq = 4
+	st.Computing = true
+	st.HasResult = true
+	st.AlgoSig.Set("BAD")
+	a.VerifyChecksum(&Task{GID: "g", Status: "complete"})
+	if st.Seq != 5 || st.Computing || st.HasResult || st.Err == "" {
+		t.Fatalf("state = seq %d computing %v result %v err %q", st.Seq, st.Computing, st.HasResult, st.Err)
+	}
+}

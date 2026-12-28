@@ -105,6 +105,15 @@ func (a *App) VerifyChecksum(t *Task) {
 	st.Algo = st.AlgoSig.Peek()
 	st.Expected = st.ExpectedSig.Peek()
 	defer a.bumpChecksums()
+	// A new attempt always supersedes any hash still being computed, even
+	// if validation fails before a new job starts.
+	st.Seq++
+	seq := st.Seq
+	st.Computing = false
+	st.HasResult = false
+	st.Compared = false
+	st.Match = false
+	st.Err = ""
 	size, _, ok := checksumAlgorithm(st.Algo)
 	if !ok {
 		st.Err = "不支持的校验算法"
@@ -113,28 +122,19 @@ func (a *App) VerifyChecksum(t *Task) {
 	expected := normalizeChecksum(st.Expected)
 	if expected != "" && len(expected) != size*2 {
 		st.Err = fmt.Sprintf("%s 校验值应为 %d 位十六进制", st.Algo, size*2)
-		st.HasResult = false
 		return
 	}
 	path := t.PrimaryFile()
 	if path == "" {
 		st.Err = "找不到文件路径"
-		st.HasResult = false
 		return
 	}
 	if _, err := os.Stat(path); err != nil {
 		st.Err = "无法读取文件：" + err.Error()
-		st.HasResult = false
 		return
 	}
 
-	st.Seq++
-	seq := st.Seq
 	st.Computing = true
-	st.HasResult = false
-	st.Compared = false
-	st.Match = false
-	st.Err = ""
 	label := st.Algo
 	go func() {
 		sum, err := hashFile(path, label)
