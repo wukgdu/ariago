@@ -757,6 +757,33 @@ func (a *App) apply(snap Snapshot) {
 		}
 		a.speedHist = keep
 	}
+	if len(a.seen) > 2000 {
+		keep := make(map[string]string, len(a.byGID))
+		for gid := range a.byGID {
+			if st, ok := a.seen[gid]; ok {
+				keep[gid] = st
+			}
+		}
+		a.seen = keep
+	}
+	if len(a.recorded) > 2000 {
+		keep := make(map[string]bool, len(a.byGID))
+		for gid := range a.byGID {
+			if a.recorded[gid] {
+				keep[gid] = true
+			}
+		}
+		a.recorded = keep
+	}
+	if len(a.checks) > 300 {
+		keep := make(map[string]*ChecksumState, len(a.byGID))
+		for gid := range a.byGID {
+			if st, ok := a.checks[gid]; ok {
+				keep[gid] = st
+			}
+		}
+		a.checks = keep
+	}
 
 	if !a.checkedFiles {
 		a.checkedFiles = true
