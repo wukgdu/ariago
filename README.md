@@ -154,6 +154,10 @@ RPC 只监听 `127.0.0.1`，默认端口 `6800`。如果本机已经有一个 ar
 AriaGo 会优先连接它；secret 不匹配时可以在“设置 → 连接”里填写正确的
 secret，或让 AriaGo 使用另一个端口。
 
+启动受管 aria2 时，AriaGo 默认读取 `~/.aria2/aria2.conf`，也可以在“设置 → 连接”
+中指定其他 `aria2.conf` 路径；AriaGo 会把本次的 RPC secret 合并到临时配置中，
+避免 secret 出现在进程命令行里，并在启动完成后删除临时配置。
+
 ## 结构
 
 ```
