@@ -385,11 +385,14 @@ func (a *App) applyGlobalOptions(c *aria2.Client) {
 	if c == nil {
 		return
 	}
-	opts := a.configCopy().GlobalOptions()
+	cfg := a.configCopy()
+	opts := cfg.GlobalOptions()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = c.ChangeGlobalOption(ctx, opts)
+		if err := c.ChangeGlobalOption(ctx, opts); err != nil && aria2.IsRPCError(err) {
+			_ = c.ChangeGlobalOption(ctx, cfg.BasicGlobalOptions())
+		}
 	}()
 }
 

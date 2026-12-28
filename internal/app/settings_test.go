@@ -192,3 +192,13 @@ func TestIndexOfMissingLabel(t *testing.T) {
 		t.Fatalf("pickValue fallback = %q", got)
 	}
 }
+
+func TestBasicGlobalOptionsOmitsDownloadDefaults(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	base := cfg.BasicGlobalOptions()
+	for _, key := range []string{"dir", "split", "max-connection-per-server", "min-split-size"} {
+		if _, ok := base[key]; ok {
+			t.Errorf("BasicGlobalOptions should not include %q", key)
+		}
+	}
+}

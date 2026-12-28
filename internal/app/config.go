@@ -297,8 +297,9 @@ func (c Config) DaemonConfig() (host string, port int, secret string) {
 	return "127.0.0.1", c.Port, c.Secret
 }
 
-// GlobalOptions are the aria2 settings that can change at runtime.
-func (c Config) GlobalOptions() map[string]any {
+// BasicGlobalOptions are the aria2 global options accepted by older
+// aria2 releases as well.
+func (c Config) BasicGlobalOptions() map[string]any {
 	down := c.GlobalDown
 	if down == "" {
 		down = "0"
@@ -308,10 +309,6 @@ func (c Config) GlobalOptions() map[string]any {
 		up = "0"
 	}
 	return map[string]any{
-		"dir":                        c.DownloadDir,
-		"split":                      fmt.Sprint(min(max(c.Split, 1), 64)),
-		"max-connection-per-server":  fmt.Sprint(min(max(c.MaxConnPerSrv, 1), 16)),
-		"min-split-size":             fmt.Sprint(c.MinSplitBytes()),
 		"max-concurrent-downloads":   fmt.Sprint(c.MaxConcurrent),
 		"file-allocation":            c.FileAlloc,
 		"max-tries":                  fmt.Sprint(c.MaxTries),
@@ -323,6 +320,16 @@ func (c Config) GlobalOptions() map[string]any {
 		"all-proxy-user":             c.ProxyUser,
 		"all-proxy-passwd":           c.ProxyPass,
 	}
+}
+
+// GlobalOptions are the aria2 settings that can change at runtime.
+func (c Config) GlobalOptions() map[string]any {
+	opts := c.BasicGlobalOptions()
+	opts["dir"] = c.DownloadDir
+	opts["split"] = fmt.Sprint(min(max(c.Split, 1), 64))
+	opts["max-connection-per-server"] = fmt.Sprint(min(max(c.MaxConnPerSrv, 1), 16))
+	opts["min-split-size"] = fmt.Sprint(c.MinSplitBytes())
+	return opts
 }
 
 // Validate checks the connection-related settings.

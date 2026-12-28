@@ -1530,6 +1530,11 @@ func (a *App) SaveSettings() {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				err := cl.ChangeGlobalOption(ctx, opts)
+				if err != nil && aria2.IsRPCError(err) {
+					// Older aria2 may reject per-download defaults in
+					// changeGlobalOption; apply the common set instead.
+					err = cl.ChangeGlobalOption(ctx, c.BasicGlobalOptions())
+				}
 				a.uiUpdate(func() {
 					a.settingsBusy.Set(false)
 					if err != nil {
