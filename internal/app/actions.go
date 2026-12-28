@@ -449,6 +449,10 @@ func (a *App) SubmitAdd() {
 			a.setAddError("这些链接已经在任务列表中")
 			return
 		}
+		if !f.Mirror && len(urls) > 1 && strings.TrimSpace(f.Out) != "" {
+			a.setAddError("多个链接分别下载时无法共用文件名，请清空文件名或勾选镜像合并")
+			return
+		}
 	}
 	opts := a.addOptions(f, f.Mirror || len(urls) == 1)
 	a.addOpen.Set(false)
