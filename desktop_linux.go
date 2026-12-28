@@ -114,7 +114,10 @@ func desktopExec(path string) string {
 	b.WriteByte('"')
 	for _, r := range path {
 		switch r {
-		case '\\', '"', '`', '$':
+		case '\\':
+			// One layer for the desktop entry string, one for Exec quoting.
+			b.WriteString(`\\\\`)
+		case '"', '`', '$':
 			b.WriteByte('\\')
 			b.WriteRune(r)
 		case '%':
