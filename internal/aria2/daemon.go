@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -47,15 +48,17 @@ type DaemonConfig struct {
 
 // Daemon owns the aria2c process when it starts one.
 type Daemon struct {
-	cfg        DaemonConfig
-	client     *Client
-	cmd        *exec.Cmd
-	logFile    *os.File
-	owned      bool
-	version    string
-	done       chan error
-	once       sync.Once
-	secretFile string
+	cfg         DaemonConfig
+	client      *Client
+	cmd         *exec.Cmd
+	logFile     *os.File
+	owned       bool
+	version     string
+	done        chan error
+	once        sync.Once
+	secretFile  string
+	procKill    func()
+	procCleanup func()
 }
 
 // NewDaemon creates a manager for the aria2 described by cfg.
@@ -202,6 +205,7 @@ func (d *Daemon) start(ctx context.Context) error {
 	}
 	d.cmd = cmd
 	d.owned = true
+	d.procKill, d.procCleanup = containProcess(cmd)
 	d.done = make(chan error, 1)
 	go func() { d.done <- cmd.Wait() }()
 
@@ -289,10 +293,13 @@ func (d *Daemon) Stop() {
 			select {
 			case <-d.done:
 			case <-time.After(4 * time.Second):
-				killProcess(d.cmd)
+				if d.procKill != nil {
+					d.procKill()
+				}
 				select {
 				case <-d.done:
 				case <-time.After(2 * time.Second):
+					log.Printf("aria2: process %d was not reaped after kill", d.cmd.Process.Pid)
 				}
 			}
 		}
@@ -309,6 +316,11 @@ func (d *Daemon) closeLog() {
 	if d.secretFile != "" {
 		_ = os.Remove(d.secretFile)
 		d.secretFile = ""
+	}
+	if d.procCleanup != nil {
+		d.procCleanup()
+		d.procCleanup = nil
+		d.procKill = nil
 	}
 }
 
