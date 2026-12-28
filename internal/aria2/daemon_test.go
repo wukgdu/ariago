@@ -117,8 +117,16 @@ func TestRuntimeConfKeepsUserConfig(t *testing.T) {
 	if err := os.WriteFile(userConf, []byte("max-tries=9\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := NewDaemon(DaemonConfig{Secret: "s3cret", SessionFile: filepath.Join(t.TempDir(), "aria2.session")})
+	sessionDir := t.TempDir()
+	stale := filepath.Join(sessionDir, "ariago-aria2-stale.conf")
+	if err := os.WriteFile(stale, []byte("rpc-secret=stale\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDaemon(DaemonConfig{Secret: "s3cret", SessionFile: filepath.Join(sessionDir, "aria2.session")})
 	path, err := d.writeRuntimeConf()
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("stale temporary conf was not removed: %v", err)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

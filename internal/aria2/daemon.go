@@ -251,6 +251,13 @@ func (d *Daemon) writeRuntimeConf() (string, error) {
 			return "", fmt.Errorf("无法写入 aria2 临时配置: %w", err)
 		}
 	}
+	// Remove configs left behind by a previous crash; the app is single
+	// instance, so none of these belongs to a running instance.
+	if old, err := filepath.Glob(filepath.Join(dir, "ariago-aria2-*.conf")); err == nil {
+		for _, p := range old {
+			_ = os.Remove(p)
+		}
+	}
 	f, err := os.CreateTemp(dir, "ariago-aria2-*.conf")
 	if err != nil {
 		return "", fmt.Errorf("无法写入 aria2 临时配置: %w", err)
