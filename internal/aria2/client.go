@@ -63,6 +63,16 @@ func IsRPCError(err error) bool {
 	return errors.As(err, &rpc)
 }
 
+// IsNotFound reports whether aria2 says the GID or result does not exist.
+func IsNotFound(err error) bool {
+	var rpc *RPCError
+	if !errors.As(err, &rpc) {
+		return false
+	}
+	msg := strings.ToLower(rpc.Message)
+	return strings.Contains(msg, "not found") || strings.Contains(msg, "no such download")
+}
+
 type request struct {
 	JSONRPC string `json:"jsonrpc"`
 	ID      string `json:"id"`

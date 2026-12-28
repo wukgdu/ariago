@@ -264,3 +264,15 @@ func TestAddURIAtPosition(t *testing.T) {
 		t.Fatalf("params = %#v, want a position after the options", params)
 	}
 }
+
+func TestIsNotFound(t *testing.T) {
+	if !IsNotFound(&RPCError{Code: 1, Message: "GID abc is not found"}) {
+		t.Fatal("GID not found should be recognized")
+	}
+	if IsNotFound(&RPCError{Code: 1, Message: "Unauthorized"}) {
+		t.Fatal("unauthorized is not a not-found error")
+	}
+	if IsNotFound(nil) {
+		t.Fatal("nil is not a not-found error")
+	}
+}

@@ -1072,7 +1072,7 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 			t := &snaps[i]
 			if t.History || t.Status == "complete" || t.Status == "error" {
 				a.hist.Remove(t.GID)
-				if err := c.RemoveDownloadResult(ctx, t.GID); err != nil {
+				if err := c.RemoveDownloadResult(ctx, t.GID); err != nil && !aria2.IsNotFound(err) {
 					if len(failed) < 3 {
 						failed = append(failed, shorten(t.Name, 30)+"："+err.Error())
 					}
