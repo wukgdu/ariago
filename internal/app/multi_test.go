@@ -81,3 +81,20 @@ func TestSelectedTasksFollowListOrder(t *testing.T) {
 		t.Fatalf("selected tasks = %v, want list order %v", got, want)
 	}
 }
+
+func TestSelectedTasksUseVisibleSortOrder(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	for _, name := range []string{"b.iso", "a.iso"} {
+		task := &Task{GID: name, Name: name, Status: "waiting"}
+		a.tasks = append(a.tasks, task)
+		a.byGID[name] = task
+		a.sel.Add(name)
+	}
+	a.sortLabel.Set("按名称")
+	got := namesOf(a.selectedTasks())
+	want := []string{"a.iso", "b.iso"}
+	if !equalStrings(got, want) {
+		t.Fatalf("selected tasks = %v, want sorted visible order %v", got, want)
+	}
+}

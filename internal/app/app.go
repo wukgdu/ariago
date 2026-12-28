@@ -987,6 +987,12 @@ func (a *App) selectedTasks() []*Task {
 			inSel[gid] = true
 		}
 		var out []*Task
+		for _, t := range a.visibleTasks() {
+			if inSel[t.GID] {
+				out = append(out, t)
+				delete(inSel, t.GID)
+			}
+		}
 		for _, t := range a.tasks {
 			if inSel[t.GID] {
 				out = append(out, t)
