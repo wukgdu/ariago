@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -118,5 +119,17 @@ func TestTimeAgoFutureUsesDate(t *testing.T) {
 	future := time.Now().Add(2 * time.Hour)
 	if got := TimeAgo(future); got == "刚刚" {
 		t.Fatal("future time should not render as 刚刚")
+	}
+}
+
+func TestLocalPathFileURL(t *testing.T) {
+	if got := localPath("file:///tmp/a%20b.metalink"); got != filepath.FromSlash("/tmp/a b.metalink") {
+		t.Fatalf("localPath escaped path = %q", got)
+	}
+	if got := localPath("file://server/share/a.metalink"); !strings.HasPrefix(got, filepath.FromSlash("//server/share/")) {
+		t.Fatalf("localPath host path = %q", got)
+	}
+	if got := localPath("https://example.com/a"); got != "https://example.com/a" {
+		t.Fatalf("localPath URL changed = %q", got)
 	}
 }

@@ -1767,6 +1767,9 @@ func localPath(arg string) string {
 	if err != nil {
 		p = u.Path
 	}
+	if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+		p = "//" + u.Host + p
+	}
 	if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
 		p = p[1:]
 	}
