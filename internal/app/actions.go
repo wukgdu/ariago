@@ -527,16 +527,21 @@ func (a *App) editAndResume(gid string, urls []string, opts map[string]any) {
 		if removed {
 			// The old task is gone but its files remain: add it back with
 			// what aria2 still knew about it, so a failed edit does not
-			// leave the user without the download.
+			// leave the user without the download. Use a fresh context:
+			// the original deadline may have been spent stopping the task.
+			rctx, rcancel := context.WithTimeout(context.Background(), 15*time.Second)
 			restore := restoreOptions(a.configCopy(), oldOpts, oldStatus)
-			if restoredGID, rerr := c.AddURIAt(ctx, urls, restore, position); rerr != nil {
+			restoredGID, rerr := c.AddURIAt(rctx, urls, restore, position)
+			if rerr != nil {
+				rcancel()
 				if statErr == nil {
 					a.rememberLostTask(oldInfo, urls, err, rerr)
 				}
 				a.toastf("修改失败：%v；恢复原任务也失败：%v；原文件仍保留", err, rerr)
 				a.RefreshNow()
 			} else {
-				_ = c.RemoveDownloadResult(ctx, gid)
+				_ = c.RemoveDownloadResult(rctx, gid)
+				rcancel()
 				a.hist.Remove(gid)
 				a.uiUpdate(func() { a.reveal.Set(restoredGID) })
 				a.toastf("修改失败：%v；已恢复原任务", err)
