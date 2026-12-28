@@ -332,12 +332,13 @@ func (a *App) OpenEdit(t *Task) {
 		return
 	}
 	gid := t.GID
+	snap := *t
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		opts, _ := c.GetOption(ctx, gid)
 		a.uiUpdate(func() {
-			a.add = a.editAddForm(t, opts)
+			a.add = a.editAddForm(&snap, opts)
 			a.editGID = gid
 			a.addErr.Set("")
 			a.loadAddSignals()
@@ -950,8 +951,10 @@ func (a *App) PauseSelected() {
 	if len(tasks) == 0 {
 		return
 	}
+	snaps := snapshotTasks(tasks)
 	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
-		for _, t := range tasks {
+		for i := range snaps {
+			t := &snaps[i]
 			if t.History || (t.Status != "active" && t.Status != "waiting") {
 				continue
 			}
@@ -969,8 +972,10 @@ func (a *App) ResumeSelected() {
 	if len(tasks) == 0 {
 		return
 	}
+	snaps := snapshotTasks(tasks)
 	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
-		for _, t := range tasks {
+		for i := range snaps {
+			t := &snaps[i]
 			if t.Status != "paused" {
 				continue
 			}
@@ -999,8 +1004,10 @@ func (a *App) RemoveSelected() {
 }
 
 func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
+	snaps := snapshotTasks(tasks)
 	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
-		for _, t := range tasks {
+		for i := range snaps {
+			t := &snaps[i]
 			if t.History || t.Status == "complete" || t.Status == "error" {
 				a.hist.Remove(t.GID)
 				_ = c.RemoveDownloadResult(ctx, t.GID)
@@ -1013,8 +1020,8 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 		if removeFiles {
 			time.Sleep(200 * time.Millisecond)
 			var failed []string
-			for _, t := range tasks {
-				if err := deleteTaskFiles(t); err != nil && len(failed) < 3 {
+			for i := range snaps {
+				if err := deleteTaskFiles(&snaps[i]); err != nil && len(failed) < 3 {
 					failed = append(failed, err.Error())
 				}
 			}
@@ -1029,7 +1036,8 @@ func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 		return nil
 	})
 	a.uiUpdate(func() {
-		for _, t := range tasks {
+		for i := range snaps {
+			t := &snaps[i]
 			if t.GID == a.selected.Peek() {
 				a.selected.Set("")
 			}
@@ -1056,13 +1064,15 @@ func (a *App) RetrySelected() {
 		return
 	}
 	cfg := a.configCopy()
+	snaps := snapshotTasks(tasks)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		added := 0
 		completed := 0
 		first := ""
-		for _, t := range tasks {
+		for i := range snaps {
+			t := &snaps[i]
 			if len(t.Sources) == 0 {
 				continue
 			}
@@ -1186,9 +1196,9 @@ func (a *App) MoveSelected(delta int) {
 	if len(tasks) != 1 {
 		return
 	}
-	t := tasks[0]
+	gid := tasks[0].GID
 	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
-		return c.ChangePosition(ctx, t.GID, delta, "POS_CUR")
+		return c.ChangePosition(ctx, gid, delta, "POS_CUR")
 	})
 }
 
@@ -1667,6 +1677,16 @@ func (a *App) applyThemeSource() {
 	default:
 		mygo.Theme.SetSource(mygo.ThemeSystem)
 	}
+}
+
+func snapshotTasks(tasks []*Task) []Task {
+	out := make([]Task, len(tasks))
+	for i, t := range tasks {
+		if t != nil {
+			out[i] = *t
+		}
+	}
+	return out
 }
 
 // deleteTaskFiles removes a removed task's files and aria2 control files,
