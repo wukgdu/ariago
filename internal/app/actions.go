@@ -1718,7 +1718,7 @@ func (a *App) HandleSecondInstance(args []string) {
 	for _, arg := range args {
 		lower := strings.ToLower(arg)
 		switch {
-		case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"):
+		case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"), strings.HasSuffix(lower, ".metalink4"):
 			a.addMetalinkFile(arg)
 		case strings.HasSuffix(lower, ".torrent"), strings.HasPrefix(lower, "magnet:"):
 			a.toastf("当前版本不支持 BT 种子")
@@ -1733,7 +1733,7 @@ func (a *App) HandleSecondInstance(args []string) {
 func (a *App) HandleOpenFile(path string) {
 	lower := strings.ToLower(path)
 	switch {
-	case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"):
+	case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"), strings.HasSuffix(lower, ".metalink4"):
 		a.addMetalinkFile(path)
 	case strings.HasSuffix(lower, ".torrent"):
 		a.toastf("当前版本不支持 BT 种子")
