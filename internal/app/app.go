@@ -1018,12 +1018,9 @@ func (a *App) uiUpdate(fn func()) {
 	if w == nil {
 		return
 	}
-	if w.IsDestroyed() {
-		// The window is gone; still apply the state change so callers like
-		// SaveSettings do not stay stuck in a busy state.
-		fn()
-		return
-	}
+	// Window.Update posts to the main thread even after the window is
+	// destroyed, so state changes (such as clearing settingsBusy) still
+	// happen without writing signals from a background goroutine.
 	w.Update(func() {
 		fn()
 		a.bump()
