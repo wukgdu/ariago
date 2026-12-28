@@ -1712,10 +1712,30 @@ func (a *App) ShowAbout() {
 	}()
 }
 
+// localPath turns a file:// URI from a desktop entry into a local path.
+func localPath(arg string) string {
+	if !strings.HasPrefix(strings.ToLower(arg), "file://") {
+		return arg
+	}
+	u, err := url.Parse(arg)
+	if err != nil {
+		return arg
+	}
+	p, err := url.PathUnescape(u.Path)
+	if err != nil {
+		p = u.Path
+	}
+	if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+		p = p[1:]
+	}
+	return filepath.FromSlash(p)
+}
+
 // HandleSecondInstance opens files or URLs passed to a second launch.
 func (a *App) HandleSecondInstance(args []string) {
 	a.ShowMain()
 	for _, arg := range args {
+		arg = localPath(arg)
 		lower := strings.ToLower(arg)
 		switch {
 		case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"), strings.HasSuffix(lower, ".metalink4"):
@@ -1731,6 +1751,7 @@ func (a *App) HandleSecondInstance(args []string) {
 
 // HandleOpenFile handles a file the app was asked to open.
 func (a *App) HandleOpenFile(path string) {
+	path = localPath(path)
 	lower := strings.ToLower(path)
 	switch {
 	case strings.HasSuffix(lower, ".metalink"), strings.HasSuffix(lower, ".meta4"), strings.HasSuffix(lower, ".metalink4"):

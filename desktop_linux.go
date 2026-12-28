@@ -73,12 +73,12 @@ func ensureDesktopEntry(icon []byte) error {
 Type=Application
 Name=AriaGo
 Comment=A clean, native download manager for aria2
-Exec=%s %%U
+Exec=%s %%F
 Icon=ariago
 Categories=Network;Utility;
 Terminal=false
 StartupWMClass=ariago
-MimeType=application/metalink4+xml;
+MimeType=application/metalink4+xml;application/metalink+xml;
 `, desktopExec(exe))
 	if old, err := os.ReadFile(userEntry); err == nil {
 		if string(old) == entry {
@@ -110,8 +110,19 @@ MimeType=application/metalink4+xml;
 }
 
 func desktopExec(path string) string {
-	if strings.ContainsAny(path, " \t\"") {
-		return `"` + strings.ReplaceAll(path, `"`, `\"`) + `"`
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range path {
+		switch r {
+		case '\\', '"', '`', '$':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case '%':
+			b.WriteString("%%")
+		default:
+			b.WriteRune(r)
+		}
 	}
-	return path
+	b.WriteByte('"')
+	return b.String()
 }
