@@ -98,6 +98,9 @@ func (a *App) checksumState(gid string) *ChecksumState {
 // VerifyChecksum hashes the task's first file in the background and
 // compares it with the value in the checksum panel.
 func (a *App) VerifyChecksum(t *Task) {
+	if t == nil {
+		return
+	}
 	st := a.checksumState(t.GID)
 	st.Algo = st.AlgoSig.Peek()
 	st.Expected = st.ExpectedSig.Peek()

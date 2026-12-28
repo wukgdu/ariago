@@ -62,6 +62,12 @@ func TestAverageSpeedAndFinish(t *testing.T) {
 	}
 }
 
+func TestVerifyChecksumNilTask(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	a := New(cfg, "")
+	a.VerifyChecksum(nil)
+}
+
 func TestDeleteTaskFiles(t *testing.T) {
 	dir := t.TempDir()
 	outside := t.TempDir()

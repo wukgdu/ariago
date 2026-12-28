@@ -272,7 +272,11 @@ func (a *App) checksumSection(gid string) {
 					st.Err = ""
 					a.bumpChecksums()
 				})
-			ui.Button("校验").Style(s.Height(32)).OnClick(func() { a.VerifyChecksum(a.byGID[gid]) })
+			ui.Button("校验").Style(s.Height(32)).OnClick(func() {
+				if t := a.byGID[gid]; t != nil {
+					a.VerifyChecksum(t)
+				}
+			})
 		})
 		ui.Dynamic(func() {
 			a.checksumRev.Get()
