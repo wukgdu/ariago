@@ -955,7 +955,13 @@ func (a *App) selectedTasks() []*Task {
 
 func (a *App) uiUpdate(fn func()) {
 	w := a.win
-	if w == nil || w.IsDestroyed() {
+	if w == nil {
+		return
+	}
+	if w.IsDestroyed() {
+		// The window is gone; still apply the state change so callers like
+		// SaveSettings do not stay stuck in a busy state.
+		fn()
 		return
 	}
 	w.Update(func() {
