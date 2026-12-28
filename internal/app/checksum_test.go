@@ -160,3 +160,17 @@ func TestHistoryTrimKeepsNewestByFinishedAt(t *testing.T) {
 		t.Fatalf("entries = %+v, want newest two", got)
 	}
 }
+
+func TestHistorySaveOwnerOnly(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history.json")
+	h := LoadHistory(path, 500)
+	h.Record(HistoryEntry{GID: "g", Name: "file.iso", Status: "complete"})
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("history mode = %o, want 600", st.Mode().Perm())
+	}
+}

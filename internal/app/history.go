@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -173,18 +172,14 @@ func (h *History) saveLocked() {
 	if h.path == "" {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(h.path), 0o755); err != nil {
-		return
-	}
 	data, err := json.MarshalIndent(historyFile{Version: 1, Entries: h.entries}, "", "  ")
 	if err != nil {
+		log.Printf("history: marshal: %v", err)
 		return
 	}
-	tmp := h.path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
-		return
+	if err := writeFileAtomic(h.path, append(data, '\n'), 0o600); err != nil {
+		log.Printf("history: save %s: %v", h.path, err)
 	}
-	_ = os.Rename(tmp, h.path)
 }
 
 func (h *History) trim() {
