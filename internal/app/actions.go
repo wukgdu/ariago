@@ -190,9 +190,9 @@ func (a *App) loadSettingsSignals() {
 	a.settingsS.DownloadDir.Set(c.DownloadDir)
 	a.settingsS.Aria2.Set(c.Aria2)
 	a.settingsS.Secret.Set(c.Secret)
-	a.settingsS.FileAlloc.Set(fileAllocLabels[indexOf(fileAllocValues, c.FileAlloc)])
-	a.settingsS.Mode.Set(modeLabels[indexOf(modeValues, c.Mode)])
-	a.settingsS.Theme.Set(themeLabels[indexOf(themeValues, c.Theme)])
+	a.settingsS.FileAlloc.Set(pickLabel(fileAllocLabels, indexOf(fileAllocValues, c.FileAlloc)))
+	a.settingsS.Mode.Set(pickLabel(modeLabels, indexOf(modeValues, c.Mode)))
+	a.settingsS.Theme.Set(pickLabel(themeLabels, indexOf(themeValues, c.Theme)))
 	a.settingsS.GlobalDown.Set(c.GlobalDown)
 	a.settingsS.GlobalUp.Set(c.GlobalUp)
 	a.settingsS.MinSplitSize.Set(c.MinSplitSize)
@@ -223,9 +223,9 @@ func (a *App) settingsFromSignals() Config {
 	c.DownloadDir = s.DownloadDir.Peek()
 	c.Aria2 = s.Aria2.Peek()
 	c.Secret = s.Secret.Peek()
-	c.FileAlloc = fileAllocValues[indexOf(fileAllocLabels, s.FileAlloc.Peek())]
-	c.Mode = modeValues[indexOf(modeLabels, s.Mode.Peek())]
-	c.Theme = themeValues[indexOf(themeLabels, s.Theme.Peek())]
+	c.FileAlloc = pickValue(fileAllocValues, indexOf(fileAllocLabels, s.FileAlloc.Peek()), c.FileAlloc)
+	c.Mode = pickValue(modeValues, indexOf(modeLabels, s.Mode.Peek()), c.Mode)
+	c.Theme = pickValue(themeValues, indexOf(themeLabels, s.Theme.Peek()), c.Theme)
 	c.GlobalDown = s.GlobalDown.Peek()
 	c.GlobalUp = s.GlobalUp.Peek()
 	c.MinSplitSize = s.MinSplitSize.Peek()

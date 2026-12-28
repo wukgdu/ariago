@@ -323,7 +323,7 @@ func (a *App) settingsGeneral() {
 		ui.Select(a.settingsS.FileAlloc, fileAllocLabels).
 			Style(s.Width(180), s.Height(32)).
 			OnChange(func() {
-				a.settings.FileAlloc = fileAllocValues[indexOf(fileAllocLabels, a.settingsS.FileAlloc.Peek())]
+				a.settings.FileAlloc = pickValue(fileAllocValues, indexOf(fileAllocLabels, a.settingsS.FileAlloc.Peek()), a.settings.FileAlloc)
 			})
 	})
 	ui.Text("不预分配不会预先占用磁盘空间；但多连接下载时 aria2 仍会创建一个逻辑大小等于文件大小的稀疏文件，用 du 查看实际占用。").
@@ -365,7 +365,7 @@ func (a *App) settingsConnection() {
 		ui.Select(a.settingsS.Mode, modeLabels).
 			Style(s.Width(240), s.Height(32)).
 			OnChange(func() {
-				a.settings.Mode = modeValues[indexOf(modeLabels, a.settingsS.Mode.Peek())]
+				a.settings.Mode = pickValue(modeValues, indexOf(modeLabels, a.settingsS.Mode.Peek()), a.settings.Mode)
 			})
 	})
 
@@ -549,7 +549,7 @@ func (a *App) settingsAppearance() {
 		ui.Select(a.settingsS.Theme, themeLabels).
 			Style(s.Width(180), s.Height(32)).
 			OnChange(func() {
-				a.settings.Theme = themeValues[indexOf(themeLabels, a.settingsS.Theme.Peek())]
+				a.settings.Theme = pickValue(themeValues, indexOf(themeLabels, a.settingsS.Theme.Peek()), a.settings.Theme)
 			})
 	})
 
@@ -636,7 +636,24 @@ func indexOf(list []string, v string) int {
 			return i
 		}
 	}
-	return 0
+	return -1
+}
+
+func pickLabel(labels []string, i int) string {
+	if i < 0 || i >= len(labels) {
+		if len(labels) == 0 {
+			return ""
+		}
+		return labels[0]
+	}
+	return labels[i]
+}
+
+func pickValue(values []string, i int, fallback string) string {
+	if i < 0 || i >= len(values) {
+		return fallback
+	}
+	return values[i]
 }
 
 func mygoVersion() string {

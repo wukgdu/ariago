@@ -183,3 +183,12 @@ func TestHistoryLimitAppliedOnSave(t *testing.T) {
 		t.Fatalf("history entries = %d, want 50", got)
 	}
 }
+
+func TestIndexOfMissingLabel(t *testing.T) {
+	if got := indexOf(fileAllocLabels, "unknown"); got != -1 {
+		t.Fatalf("indexOf missing = %d, want -1", got)
+	}
+	if got := pickValue(fileAllocValues, -1, "fallback"); got != "fallback" {
+		t.Fatalf("pickValue fallback = %q", got)
+	}
+}
