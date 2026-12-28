@@ -151,7 +151,11 @@ func TimeAgo(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	d := time.Since(t)
+	now := time.Now()
+	if t.After(now) {
+		return t.Local().Format("2006-01-02")
+	}
+	d := now.Sub(t)
 	switch {
 	case d < time.Minute:
 		return "刚刚"
@@ -162,6 +166,6 @@ func TimeAgo(t time.Time) string {
 	case d < 30*24*time.Hour:
 		return fmt.Sprintf("%d 天前", int(d.Hours()/24))
 	default:
-		return t.Format("2006-01-02")
+		return t.Local().Format("2006-01-02")
 	}
 }

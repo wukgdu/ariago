@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFormat(t *testing.T) {
@@ -110,5 +111,12 @@ func TestSubtitleDoesNotPanic(t *testing.T) {
 	task := &Task{Name: "a.zip", Status: "error", ErrorCode: 19}
 	if got := a.subtitle(task); !strings.Contains(got, "域名解析失败") {
 		t.Fatalf("subtitle = %q", got)
+	}
+}
+
+func TestTimeAgoFutureUsesDate(t *testing.T) {
+	future := time.Now().Add(2 * time.Hour)
+	if got := TimeAgo(future); got == "刚刚" {
+		t.Fatal("future time should not render as 刚刚")
 	}
 }

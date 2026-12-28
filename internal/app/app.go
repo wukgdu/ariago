@@ -117,7 +117,7 @@ func (t *Task) FinishedTime() string {
 	if t.FinishedAt.IsZero() {
 		return "—"
 	}
-	return t.FinishedAt.Format("2006-01-02 15:04")
+	return t.FinishedAt.Local().Format("2006-01-02 15:04")
 }
 
 // ETA is the estimated time left.
