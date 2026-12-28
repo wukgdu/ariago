@@ -744,6 +744,7 @@ func (a *App) addURLs(urls []string, mirror bool, opts map[string]any, skipped i
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	added := 0
+	var failed []string
 	if mirror {
 		gid, err := c.AddURI(ctx, urls, opts)
 		if err != nil {
@@ -756,8 +757,10 @@ func (a *App) addURLs(urls []string, mirror bool, opts map[string]any, skipped i
 		for _, u := range urls {
 			gid, err := c.AddURI(ctx, []string{u}, opts)
 			if err != nil {
-				a.toastf("添加失败：%v", err)
-				return
+				if len(failed) < 3 {
+					failed = append(failed, shorten(u, 40)+"："+err.Error())
+				}
+				continue
 			}
 			if added == 0 {
 				a.revealAfterAdd(gid)
@@ -765,9 +768,16 @@ func (a *App) addURLs(urls []string, mirror bool, opts map[string]any, skipped i
 			added++
 		}
 	}
-	if skipped > 0 {
+	if added == 0 && len(failed) > 0 {
+		a.toastf("添加失败：%s", strings.Join(failed, "；"))
+		return
+	}
+	switch {
+	case len(failed) > 0:
+		a.toastf("已添加 %d 个任务，%d 个失败：%s", added, len(failed), strings.Join(failed, "；"))
+	case skipped > 0:
 		a.toastf("已添加 %d 个任务，跳过 %d 个重复链接", added, skipped)
-	} else {
+	default:
 		a.toastf("已添加 %d 个任务", added)
 	}
 	a.RefreshNow()
@@ -1034,31 +1044,55 @@ func (a *App) RemoveSelected() {
 func (a *App) removeTasks(tasks []*Task, removeFiles bool) {
 	snaps := snapshotTasks(tasks)
 	a.runCmd("", func(ctx context.Context, c *aria2.Client) error {
+		removed := make([]bool, len(snaps))
+		var failed []string
 		for i := range snaps {
 			t := &snaps[i]
 			if t.History || t.Status == "complete" || t.Status == "error" {
 				a.hist.Remove(t.GID)
-				_ = c.RemoveDownloadResult(ctx, t.GID)
+				if err := c.RemoveDownloadResult(ctx, t.GID); err != nil {
+					if len(failed) < 3 {
+						failed = append(failed, shorten(t.Name, 30)+"："+err.Error())
+					}
+					continue
+				}
+				removed[i] = true
 				continue
 			}
 			if err := c.Remove(ctx, t.GID); err != nil {
-				return err
+				if len(failed) < 3 {
+					failed = append(failed, shorten(t.Name, 30)+"："+err.Error())
+				}
+				continue
 			}
+			removed[i] = true
 		}
+		var fileFailed []string
 		if removeFiles {
 			time.Sleep(200 * time.Millisecond)
-			var failed []string
 			for i := range snaps {
-				if err := deleteTaskFiles(&snaps[i]); err != nil && len(failed) < 3 {
-					failed = append(failed, err.Error())
+				if !removed[i] {
+					continue
+				}
+				if err := deleteTaskFiles(&snaps[i]); err != nil && len(fileFailed) < 3 {
+					fileFailed = append(fileFailed, err.Error())
 				}
 			}
-			if len(failed) > 0 {
-				a.toastf("任务已移除，但部分文件删除失败：%s", strings.Join(failed, "；"))
-			} else {
-				a.toastf("任务和文件已移除")
+		}
+		removedCount := 0
+		for _, ok := range removed {
+			if ok {
+				removedCount++
 			}
-		} else {
+		}
+		switch {
+		case len(failed) > 0:
+			a.toastf("已移除 %d 个任务，部分失败：%s", removedCount, strings.Join(failed, "；"))
+		case removeFiles && len(fileFailed) > 0:
+			a.toastf("任务已移除，但部分文件删除失败：%s", strings.Join(fileFailed, "；"))
+		case removeFiles:
+			a.toastf("任务和文件已移除")
+		default:
 			a.toastf("任务已移除")
 		}
 		return nil
@@ -1099,6 +1133,7 @@ func (a *App) RetrySelected() {
 		added := 0
 		completed := 0
 		first := ""
+		var failed []string
 		for i := range snaps {
 			t := &snaps[i]
 			if len(t.Sources) == 0 {
@@ -1117,8 +1152,10 @@ func (a *App) RetrySelected() {
 			mergeRetryOptions(o, old)
 			gid, err := c.AddURI(ctx, t.Sources, o)
 			if err != nil {
-				a.toastf("重试失败：%v", err)
-				return
+				if len(failed) < 3 {
+					failed = append(failed, shorten(t.Name, 30)+"："+err.Error())
+				}
+				continue
 			}
 			// A failed task is replaced by its retry, so the list keeps
 			// one entry. A finished task stays: its copy is an extra
@@ -1136,11 +1173,17 @@ func (a *App) RetrySelected() {
 			added++
 		}
 		if added == 0 {
-			a.toastf("没有可重试的任务")
+			if len(failed) > 0 {
+				a.toastf("重试失败：%s", strings.Join(failed, "；"))
+			} else {
+				a.toastf("没有可重试的任务")
+			}
 			return
 		}
 		a.uiUpdate(func() { a.reveal.Set(first) })
-		if completed > 0 {
+		if len(failed) > 0 {
+			a.toastf("已重新排队 %d 个任务，%d 个失败：%s", added, len(failed), strings.Join(failed, "；"))
+		} else if completed > 0 {
 			a.toastf("已重新排队 %d 个任务，完成任务的旧任务和文件保留", added)
 		} else {
 			a.toastf("已重新排队 %d 个任务", added)
