@@ -61,6 +61,22 @@ func TestApplyChecksMissingOnce(t *testing.T) {
 	if !a.tasks[0].Missing {
 		t.Fatal("missing was cleared without a restart")
 	}
+
+	// A task completed later is examined once when it first shows up.
+	later := filepath.Join(dir, "later.bin")
+	a.apply(Snapshot{Tasks: []*Task{{
+		GID: "g2", Name: "later.bin", Status: "complete", Total: 10, Completed: 10,
+		Dir: dir, Files: []aria2.File{{Path: later}},
+	}}})
+	var checked bool
+	for _, task := range a.tasks {
+		if task.GID == "g2" {
+			checked = task.Missing
+		}
+	}
+	if !checked {
+		t.Fatal("newly completed task was not checked for a missing file")
+	}
 }
 
 func TestSubtitleMissingMarker(t *testing.T) {

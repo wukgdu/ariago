@@ -292,8 +292,8 @@ type App struct {
 	quitting bool
 	tray     *mygo.Tray
 
-	checkedFiles bool
-	refreshing   atomic.Bool
+	missingChecked map[string]bool
+	refreshing     atomic.Bool
 }
 
 // New creates the app.
@@ -309,6 +309,7 @@ func New(cfg Config, cfgPath string) *App {
 		seen:               map[string]string{},
 		recorded:           map[string]bool{},
 		checks:             map[string]*ChecksumState{},
+		missingChecked:     map[string]bool{},
 		rev:                ui.NewSignal(0),
 		selected:           ui.NewSignal(""),
 		sel:                ui.NewSet[string](),
@@ -785,10 +786,7 @@ func (a *App) apply(snap Snapshot) {
 		a.checks = keep
 	}
 
-	if !a.checkedFiles {
-		a.checkedFiles = true
-		a.markMissingFiles()
-	}
+	a.markMissingFiles()
 	a.ensureSelection()
 	a.syncWindowProgress()
 	a.bump()
@@ -797,10 +795,14 @@ func (a *App) apply(snap Snapshot) {
 // markMissingFiles flags completed downloads whose file no longer exists
 // where aria2 saved it, so the list says it was moved or deleted.
 func (a *App) markMissingFiles() {
+	if a.missingChecked == nil {
+		a.missingChecked = map[string]bool{}
+	}
 	for _, t := range a.tasks {
-		if t.Status != "complete" {
+		if t.Status != "complete" || a.missingChecked[t.GID] {
 			continue
 		}
+		a.missingChecked[t.GID] = true
 		path := t.PrimaryFile()
 		if path == "" {
 			continue
@@ -808,6 +810,15 @@ func (a *App) markMissingFiles() {
 		if _, err := os.Stat(path); err != nil {
 			t.Missing = true
 		}
+	}
+	if len(a.missingChecked) > 2000 {
+		keep := make(map[string]bool, len(a.byGID))
+		for gid := range a.byGID {
+			if a.missingChecked[gid] {
+				keep[gid] = true
+			}
+		}
+		a.missingChecked = keep
 	}
 }
 
